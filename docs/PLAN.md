@@ -119,7 +119,7 @@ The ID is the **dependency order**, not a single file queue. Tasks in the same p
 
 - [x] **T0.1** Fix `EnvConfig`: parse booleans with `=== "true"`, add `databaseUrl`, `jwtSecret`, `jwtExpiresIn`, token TTLs, align port to 3002, set app name to Auth. *(depends: none; parallel: with T0.2)*
 - [x] **T0.2** Add Phase 0 dependencies, `db:*` / `test` scripts, and `.env.example`. *(depends: none; parallel: with T0.1)*
-- [ ] **T0.3** Define the initial ports in `src/domain/ports.ts` and the `User` entity; establish English-only comment/doc convention. *(depends: none; parallel: with T0.1)*
+- [x] **T0.3** Define the initial ports in `src/domain/ports.ts` and the `User` entity; establish English-only comment/doc convention. *(depends: none; parallel: with T0.1)*
 
 ### Phase 1 — Adapters (four parallel lanes)
 
