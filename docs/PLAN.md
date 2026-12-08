@@ -124,7 +124,7 @@ The ID is the **dependency order**, not a single file queue. Tasks in the same p
 ### Phase 1 — Adapters (four parallel lanes)
 
 - [x] **T1.1** Drizzle schema (`users`, `refresh_tokens`), client, initial migration, `UserRepository` and `RefreshTokenRepository`. *(depends: T0.3; parallel: T1.2, T1.3, T1.4)*
-- [ ] **T1.2** Security adapters: `PasswordHasher` (bcryptjs), `TokenIssuer` (JWT access + reset signing), `opaqueToken` (random + SHA-256), `PasswordResetSender` dev adapter. *(depends: T0.3; parallel: T1.1, T1.3, T1.4)*
+- [x] **T1.2** Security adapters: `PasswordHasher` (bcryptjs), `TokenIssuer` (JWT access + reset signing), `opaqueToken` (random + SHA-256), `PasswordResetSender` dev adapter. *(depends: T0.3; parallel: T1.1, T1.3, T1.4)*
 - [ ] **T1.3** HTTP contracts: DTOs, `express-validator` chains, error middleware, `Express.Request.user` typing. *(depends: T0.3; parallel: T1.1, T1.2, T1.4)*
 - [x] **T1.4** Docs skeleton: `README.md`, `docs/architecture.md`, `docs/api.md`, English OpenAPI spec. *(depends: T0.1; parallel: T1.1–T1.3)*
 
