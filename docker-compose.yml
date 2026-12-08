@@ -1,0 +1,21 @@
+services:
+  auths:
+    container_name: seny-auth
+    build:
+      context: .
+      target: build
+    volumes:
+      - .:/app
+      - /app/node_modules
+    ports:
+      - 3002:3002
+    command: npm run dev
+    restart: always
+    networks:
+      - seny-network-auth
+
+networks:
+  seny-network-auth:
+    driver: bridge
+    name: seny-network
+    external: true
