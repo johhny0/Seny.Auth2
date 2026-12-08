@@ -11,6 +11,7 @@ import {
 } from "../../validations/authValidation";
 import { AuthController } from "../controllers/authController";
 import { authenticate } from "../middlewares/authenticate";
+import { authRateLimiter } from "../middlewares/rateLimit";
 
 // Mounted under /auth by the composition root.
 export function createAuthRouter(
@@ -21,11 +22,11 @@ export function createAuthRouter(
     const router = Router();
 
     router.post("/register", registerValidation, validate, controller.register);
-    router.post("/login", loginValidation, validate, controller.login);
-    router.post("/refresh", refreshValidation, validate, controller.refresh);
+    router.post("/login", authRateLimiter, loginValidation, validate, controller.login);
+    router.post("/refresh", authRateLimiter, refreshValidation, validate, controller.refresh);
     router.post("/logout", logoutValidation, validate, controller.logout);
-    router.post("/password-reset/request", passwordResetRequestValidation, validate, controller.requestPasswordReset);
-    router.post("/password-reset/confirm", passwordResetConfirmValidation, validate, controller.resetPasswordConfirm);
+    router.post("/password-reset/request", authRateLimiter, passwordResetRequestValidation, validate, controller.requestPasswordReset);
+    router.post("/password-reset/confirm", authRateLimiter, passwordResetConfirmValidation, validate, controller.resetPasswordConfirm);
     router.get("/me", authenticate(tokens, users), controller.me);
 
     return router;
