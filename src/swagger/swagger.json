@@ -1,1138 +1,356 @@
 {
-    "openapi": "3.2.0",
+    "openapi": "3.0.3",
     "info": {
-        "title": "Seny Users",
-        "description": "This is a sample Pet Store Server based on the OpenAPI 3.2 specification. You can find out more about\nSwagger at [https://swagger.io](https://swagger.io). In the third iteration of the pet store, we've switched to the design first approach!\nYou can now help us improve the API whether it's by making changes to the definition itself or to the code.\nThat way, with time, we can improve the API in general, and expose some of the new features in OAS 3.2.\n\nSome useful links:\n- [The Pet Store repository](https://github.com/swagger-api/swagger-petstore)\n- [The source API definition for the Pet Store](https://github.com/swagger-api/swagger-petstore/blob/master/src/main/resources/openapi.yaml)\n- [OpenAPI 3.2 Specification](https://spec.openapis.org/oas/v3.2.0.html)",
-        "termsOfService": "https://swagger.io/terms/",
-        "contact": {
-            "email": "apiteam@swagger.io"
-        },
-        "license": {
-            "name": "Apache 2.0",
-            "url": "https://www.apache.org/licenses/LICENSE-2.0.html"
-        },
-        "version": "1.0.13"
-    },
-    "externalDocs": {
-        "description": "Find out more about Swagger",
-        "url": "https://swagger.io"
+        "title": "Seny.Auth API",
+        "description": "Authentication microservice for the Seny platform: email/password login, JWT access tokens, rotating refresh tokens and password reset. TOTP two-factor authentication is planned for Phase 5; recovery codes are deferred. Endpoint contracts follow docs/PLAN.md.",
+        "version": "1.0.0"
     },
     "servers": [
         {
-            "url": "https://petstore32.swagger.io/api/v3",
-            "description": "Production server (OAS 3.2)"
-        },
-        {
-            "url": "https://petstore-staging.swagger.io/api/v3",
-            "description": "Staging server"
+            "url": "http://localhost:3002",
+            "description": "Local development server"
         }
     ],
     "tags": [
         {
-            "name": "store",
-            "summary": "Store and order management",
-            "description": "Access to Petstore orders and inventory",
-            "externalDocs": {
-                "description": "Find out more about our store",
-                "url": "https://swagger.io"
-            }
-        },
-        {
-            "name": "user",
-            "summary": "User account operations",
-            "description": "Operations about user management and authentication"
+            "name": "Auth",
+            "description": "Registration, login, token rotation, password reset and current-user lookup"
         }
     ],
     "paths": {
-        "/store/inventory": {
-            "get": {
-                "tags": [
-                    "store"
-                ],
-                "summary": "Returns pet inventories by status.",
-                "description": "Returns a map of status codes to quantities.",
-                "operationId": "getInventory",
-                "responses": {
-                    "200": {
-                        "description": "successful operation",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "additionalProperties": {
-                                        "type": "integer",
-                                        "format": "int32"
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    "default": {
-                        "description": "Unexpected error",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        }
-                    }
-                },
-                "security": [
-                    {
-                        "api_key": []
-                    }
-                ]
-            }
-        },
-        "/store/order": {
+        "/auth/register": {
             "post": {
-                "tags": [
-                    "store"
-                ],
-                "summary": "Place an order for a pet.",
-                "description": "Place a new order in the store.",
-                "operationId": "placeOrder",
+                "tags": ["Auth"],
+                "summary": "Register a new user",
+                "description": "Creates an account. Email is normalized to lowercase.",
+                "operationId": "registerUser",
                 "requestBody": {
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "$ref": "#/components/schemas/Order"
-                            }
-                        },
-                        "application/xml": {
-                            "schema": {
-                                "$ref": "#/components/schemas/Order"
-                            }
-                        },
-                        "application/x-www-form-urlencoded": {
-                            "schema": {
-                                "$ref": "#/components/schemas/Order"
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "description": "successful operation",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Order"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Invalid input"
-                    },
-                    "422": {
-                        "description": "Validation exception"
-                    },
-                    "default": {
-                        "description": "Unexpected error",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/store/order/search": {
-            "query": {
-                "tags": [
-                    "store"
-                ],
-                "summary": "Search orders with complex filters",
-                "description": "Search for orders using complex criteria in the request body.\nDemonstrates the QUERY HTTP method for advanced order filtering.\n\nThe QUERY method allows passing complex search parameters in a structured\nrequest body while maintaining the safe and idempotent semantics of GET.",
-                "operationId": "searchOrders",
-                "parameters": [
-                    {
-                        "name": "page",
-                        "in": "query",
-                        "description": "Page number for pagination",
-                        "schema": {
-                            "type": "integer",
-                            "default": 1,
-                            "minimum": 1
-                        }
-                    },
-                    {
-                        "name": "pageSize",
-                        "in": "query",
-                        "description": "Number of results per page",
-                        "schema": {
-                            "type": "integer",
-                            "default": 20,
-                            "minimum": 1,
-                            "maximum": 100
-                        }
-                    }
-                ],
-                "requestBody": {
-                    "description": "Order search criteria",
                     "required": true,
                     "content": {
                         "application/json": {
-                            "schema": {
-                                "type": "object",
-                                "properties": {
-                                    "orderId": {
-                                        "type": "integer",
-                                        "format": "int64",
-                                        "description": "Search by specific order ID"
-                                    },
-                                    "petId": {
-                                        "type": "integer",
-                                        "format": "int64",
-                                        "description": "Filter by pet ID"
-                                    },
-                                    "status": {
-                                        "type": "array",
-                                        "description": "Filter by order status",
-                                        "items": {
-                                            "type": "string",
-                                            "enum": [
-                                                "placed",
-                                                "approved",
-                                                "delivered"
-                                            ]
-                                        },
-                                        "example": [
-                                            "approved",
-                                            "delivered"
-                                        ]
-                                    },
-                                    "dateRange": {
-                                        "type": "object",
-                                        "description": "Filter by ship date range",
-                                        "properties": {
-                                            "from": {
-                                                "type": "string",
-                                                "format": "date-time",
-                                                "description": "Start date (inclusive)"
-                                            },
-                                            "to": {
-                                                "type": "string",
-                                                "format": "date-time",
-                                                "description": "End date (inclusive)"
-                                            }
-                                        },
-                                        "example": {
-                                            "from": "2024-01-01T00:00:00Z",
-                                            "to": "2024-12-31T23:59:59Z"
-                                        }
-                                    },
-                                    "quantityRange": {
-                                        "type": "object",
-                                        "description": "Filter by quantity range",
-                                        "properties": {
-                                            "min": {
-                                                "type": "integer",
-                                                "minimum": 0
-                                            },
-                                            "max": {
-                                                "type": "integer",
-                                                "minimum": 0
-                                            }
-                                        },
-                                        "example": {
-                                            "min": 1,
-                                            "max": 10
-                                        }
-                                    },
-                                    "complete": {
-                                        "type": "boolean",
-                                        "description": "Filter by completion status",
-                                        "example": true
-                                    },
-                                    "sortBy": {
-                                        "type": "string",
-                                        "enum": [
-                                            "id",
-                                            "shipDate",
-                                            "quantity",
-                                            "status"
-                                        ],
-                                        "default": "shipDate",
-                                        "description": "Field to sort by"
-                                    },
-                                    "sortOrder": {
-                                        "type": "string",
-                                        "enum": [
-                                            "asc",
-                                            "desc"
-                                        ],
-                                        "default": "desc",
-                                        "description": "Sort direction"
-                                    }
-                                }
-                            },
-                            "examples": {
-                                "recentCompletedOrders": {
-                                    "summary": "Recent completed orders",
-                                    "description": "Find recently delivered orders from the last month",
-                                    "value": {
-                                        "status": [
-                                            "delivered"
-                                        ],
-                                        "complete": true,
-                                        "dateRange": {
-                                            "from": "2024-11-01T00:00:00Z",
-                                            "to": "2024-11-30T23:59:59Z"
-                                        },
-                                        "sortBy": "shipDate",
-                                        "sortOrder": "desc"
-                                    }
-                                },
-                                "bulkOrders": {
-                                    "summary": "Bulk orders",
-                                    "description": "Find orders with quantity greater than 5",
-                                    "value": {
-                                        "quantityRange": {
-                                            "min": 5
-                                        },
-                                        "status": [
-                                            "approved",
-                                            "delivered"
-                                        ],
-                                        "sortBy": "quantity",
-                                        "sortOrder": "desc"
-                                    }
-                                }
-                            }
+                            "schema": { "$ref": "#/components/schemas/RegisterRequest" }
                         }
                     }
                 },
                 "responses": {
-                    "200": {
-                        "description": "Search results with pagination",
+                    "201": {
+                        "description": "User created",
                         "content": {
                             "application/json": {
-                                "schema": {
-                                    "type": "object",
-                                    "properties": {
-                                        "orders": {
-                                            "type": "array",
-                                            "items": {
-                                                "$ref": "#/components/schemas/Order"
-                                            }
-                                        },
-                                        "pagination": {
-                                            "type": "object",
-                                            "properties": {
-                                                "page": {
-                                                    "type": "integer"
-                                                },
-                                                "pageSize": {
-                                                    "type": "integer"
-                                                },
-                                                "totalPages": {
-                                                    "type": "integer"
-                                                },
-                                                "totalResults": {
-                                                    "type": "integer"
-                                                }
-                                            }
-                                        }
-                                    }
-                                },
-                                "examples": {
-                                    "orderResults": {
-                                        "summary": "Example order search results",
-                                        "value": {
-                                            "orders": [
-                                                {
-                                                    "id": 10,
-                                                    "petId": 198772,
-                                                    "quantity": 7,
-                                                    "shipDate": "2024-11-15T10:30:00Z",
-                                                    "status": "delivered",
-                                                    "complete": true
-                                                },
-                                                {
-                                                    "id": 11,
-                                                    "petId": 198773,
-                                                    "quantity": 3,
-                                                    "shipDate": "2024-11-14T14:20:00Z",
-                                                    "status": "delivered",
-                                                    "complete": true
-                                                }
-                                            ],
-                                            "pagination": {
-                                                "page": 1,
-                                                "pageSize": 20,
-                                                "totalPages": 3,
-                                                "totalResults": 45
-                                            }
-                                        }
-                                    }
-                                }
+                                "schema": { "$ref": "#/components/schemas/RegisteredUser" }
                             }
                         }
                     },
-                    "400": {
-                        "description": "Invalid search parameters",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        }
-                    },
-                    "413": {
-                        "description": "Request payload too large",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        }
-                    },
-                    "default": {
-                        "description": "Unexpected error",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        }
-                    }
-                },
-                "security": [
-                    {
-                        "api_key": []
-                    }
-                ]
-            }
-        },
-        "/store/order/{orderId}": {
-            "get": {
-                "tags": [
-                    "store"
-                ],
-                "summary": "Find purchase order by identifier.",
-                "description": "For valid response try integer IDs with value <= 5 or > 10. Other values will generate exceptions.",
-                "operationId": "getOrderById",
-                "parameters": [
-                    {
-                        "name": "orderId",
-                        "in": "path",
-                        "description": "ID of order that needs to be fetched",
-                        "required": true,
-                        "schema": {
-                            "type": "integer",
-                            "format": "int64"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "successful operation",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Order"
-                                }
-                            },
-                            "application/xml": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Order"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Invalid ID supplied"
-                    },
-                    "404": {
-                        "description": "Order not found"
-                    },
-                    "default": {
-                        "description": "Unexpected error",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            "delete": {
-                "tags": [
-                    "store"
-                ],
-                "summary": "Delete purchase order by identifier.",
-                "description": "For valid response try integer IDs with value < 1000. Anything above 1000 or non-integers will generate API errors.",
-                "operationId": "deleteOrder",
-                "parameters": [
-                    {
-                        "name": "orderId",
-                        "in": "path",
-                        "description": "ID of the order that needs to be deleted",
-                        "required": true,
-                        "schema": {
-                            "type": "integer",
-                            "format": "int64"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "successful operation"
-                    },
-                    "400": {
-                        "description": "Invalid ID supplied"
-                    },
-                    "404": {
-                        "description": "Order not found"
-                    },
-                    "default": {
-                        "description": "Unexpected error",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        }
-                    }
+                    "400": { "$ref": "#/components/responses/BadRequest" },
+                    "409": { "$ref": "#/components/responses/Conflict" },
+                    "500": { "$ref": "#/components/responses/InternalError" }
                 }
             }
         },
-        "/user": {
+        "/auth/login": {
             "post": {
-                "tags": [
-                    "user"
-                ],
-                "summary": "Create user.",
-                "description": "This can only be done by the logged in user.",
-                "operationId": "createUser",
-                "requestBody": {
-                    "description": "Created user object",
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "$ref": "#/components/schemas/User"
-                            }
-                        },
-                        "application/xml": {
-                            "schema": {
-                                "$ref": "#/components/schemas/User"
-                            }
-                        },
-                        "application/x-www-form-urlencoded": {
-                            "schema": {
-                                "$ref": "#/components/schemas/User"
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "description": "successful operation",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/User"
-                                }
-                            },
-                            "application/xml": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/User"
-                                }
-                            }
-                        }
-                    },
-                    "default": {
-                        "description": "Unexpected error",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/user/createWithList": {
-            "post": {
-                "tags": [
-                    "user"
-                ],
-                "summary": "Creates list of users with given input array.",
-                "description": "Creates list of users with given input array.",
-                "operationId": "createUsersWithListInput",
-                "requestBody": {
-                    "content": {
-                        "application/json": {
-                            "schema": {
-                                "type": "array",
-                                "items": {
-                                    "$ref": "#/components/schemas/User"
-                                }
-                            }
-                        }
-                    }
-                },
-                "responses": {
-                    "200": {
-                        "description": "Successful operation",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/User"
-                                }
-                            },
-                            "application/xml": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/User"
-                                }
-                            }
-                        }
-                    },
-                    "default": {
-                        "description": "Unexpected error",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/user/login": {
-            "get": {
-                "tags": [
-                    "user"
-                ],
-                "summary": "Logs user into the system.",
-                "description": "log user into the system.",
+                "tags": ["Auth"],
+                "summary": "Log in with email and password",
+                "description": "Returns a token pair. Unknown emails and wrong passwords produce the same 401 response. Planned for Phase 5: an account with 2FA enabled returns { requiresTwoFactor, mfaToken } instead of the token pair.",
                 "operationId": "loginUser",
-                "parameters": [
-                    {
-                        "name": "username",
-                        "in": "query",
-                        "description": "The user name for login",
-                        "required": false,
-                        "schema": {
-                            "type": "string"
-                        }
-                    },
-                    {
-                        "name": "password",
-                        "in": "query",
-                        "description": "The password for login in clear text",
-                        "required": false,
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "successful operation",
-                        "headers": {
-                            "X-Rate-Limit": {
-                                "description": "calls per hour allowed by the user",
-                                "schema": {
-                                    "type": "integer",
-                                    "format": "int32"
-                                }
-                            },
-                            "X-Expires-After": {
-                                "description": "date in UTC when token expires",
-                                "schema": {
-                                    "type": "string",
-                                    "format": "date-time"
-                                }
-                            }
-                        },
-                        "content": {
-                            "application/xml": {
-                                "schema": {
-                                    "type": "string"
-                                }
-                            },
-                            "application/json": {
-                                "schema": {
-                                    "type": "string"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Invalid username/password supplied"
-                    },
-                    "default": {
-                        "description": "Unexpected error",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        "/user/logout": {
-            "get": {
-                "tags": [
-                    "user"
-                ],
-                "summary": "Logs out current logged in user session.",
-                "description": "Log user out of system.",
-                "operationId": "logoutUser",
-                "parameters": [],
-                "responses": {
-                    "200": {
-                        "description": "successful operation"
-                    },
-                    "default": {
-                        "description": "successful operation"
-                    }
-                }
-            }
-        },
-        "/user/{username}": {
-            "get": {
-                "tags": [
-                    "user"
-                ],
-                "summary": "Get user by user name.",
-                "description": "Get user details based on username.",
-                "operationId": "getUserByName",
-                "parameters": [
-                    {
-                        "name": "username",
-                        "in": "path",
-                        "description": "The name that needs to be fetched. Use user1 for testing",
-                        "required": true,
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "successful operation",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/User"
-                                }
-                            },
-                            "application/xml": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/User"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Invalid username supplied"
-                    },
-                    "404": {
-                        "description": "User not found"
-                    },
-                    "default": {
-                        "description": "Unexpected error",
-                        "content": {
-                            "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            "put": {
-                "tags": [
-                    "user"
-                ],
-                "summary": "Update user.",
-                "description": "This can only be done by the logged in user.",
-                "operationId": "updateUser",
-                "parameters": [
-                    {
-                        "name": "username",
-                        "in": "path",
-                        "description": "name that need to be deleted",
-                        "required": true,
-                        "schema": {
-                            "type": "string"
-                        }
-                    }
-                ],
                 "requestBody": {
-                    "description": "Update an existent user in the store",
+                    "required": true,
                     "content": {
                         "application/json": {
-                            "schema": {
-                                "$ref": "#/components/schemas/User"
-                            }
-                        },
-                        "application/xml": {
-                            "schema": {
-                                "$ref": "#/components/schemas/User"
-                            }
-                        },
-                        "application/x-www-form-urlencoded": {
-                            "schema": {
-                                "$ref": "#/components/schemas/User"
-                            }
+                            "schema": { "$ref": "#/components/schemas/LoginRequest" }
                         }
                     }
                 },
                 "responses": {
                     "200": {
-                        "description": "successful operation"
-                    },
-                    "default": {
-                        "description": "Unexpected error",
+                        "description": "Token pair (or the planned 2FA challenge in Phase 5)",
                         "content": {
                             "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
+                                "schema": { "$ref": "#/components/schemas/TokenPair" }
                             }
                         }
-                    }
+                    },
+                    "400": { "$ref": "#/components/responses/BadRequest" },
+                    "401": { "$ref": "#/components/responses/Unauthorized" },
+                    "500": { "$ref": "#/components/responses/InternalError" }
                 }
-            },
-            "delete": {
-                "tags": [
-                    "user"
-                ],
-                "summary": "Delete user.",
-                "description": "This can only be done by the logged in user.",
-                "operationId": "deleteUser",
-                "parameters": [
-                    {
-                        "name": "username",
-                        "in": "path",
-                        "description": "The name that needs to be deleted",
-                        "required": true,
-                        "schema": {
-                            "type": "string"
+            }
+        },
+        "/auth/refresh": {
+            "post": {
+                "tags": ["Auth"],
+                "summary": "Rotate a refresh token",
+                "description": "Revokes the presented token and returns a new pair. Reuse of an already-rotated token revokes the whole token family.",
+                "operationId": "refreshAccessToken",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": { "$ref": "#/components/schemas/RefreshRequest" }
                         }
                     }
-                ],
+                },
                 "responses": {
                     "200": {
-                        "description": "successful operation"
-                    },
-                    "400": {
-                        "description": "Invalid username supplied"
-                    },
-                    "404": {
-                        "description": "User not found"
-                    },
-                    "default": {
-                        "description": "Unexpected error",
+                        "description": "New token pair",
                         "content": {
                             "application/json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Error"
-                                }
+                                "schema": { "$ref": "#/components/schemas/TokenPair" }
                             }
                         }
+                    },
+                    "400": { "$ref": "#/components/responses/BadRequest" },
+                    "401": { "$ref": "#/components/responses/Unauthorized" },
+                    "500": { "$ref": "#/components/responses/InternalError" }
+                }
+            }
+        },
+        "/auth/logout": {
+            "post": {
+                "tags": ["Auth"],
+                "summary": "Revoke a refresh token",
+                "description": "Revokes the presented token. Unknown or already-revoked tokens are a no-op.",
+                "operationId": "logout",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": { "$ref": "#/components/schemas/LogoutRequest" }
+                        }
                     }
+                },
+                "responses": {
+                    "204": { "description": "Token revoked" },
+                    "400": { "$ref": "#/components/responses/BadRequest" },
+                    "500": { "$ref": "#/components/responses/InternalError" }
+                }
+            }
+        },
+        "/auth/password-reset/request": {
+            "post": {
+                "tags": ["Auth"],
+                "summary": "Request a password reset",
+                "description": "Always returns 202 for a syntactically valid email so accounts cannot be enumerated. A short-lived, single-use token is delivered through the PasswordResetSender port.",
+                "operationId": "requestPasswordReset",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": { "$ref": "#/components/schemas/PasswordResetRequest" }
+                        }
+                    }
+                },
+                "responses": {
+                    "202": {
+                        "description": "Request accepted (identical for known and unknown accounts)",
+                        "content": {
+                            "application/json": {
+                                "schema": { "$ref": "#/components/schemas/AcceptedResponse" }
+                            }
+                        }
+                    },
+                    "400": { "$ref": "#/components/responses/BadRequest" },
+                    "500": { "$ref": "#/components/responses/InternalError" }
+                }
+            }
+        },
+        "/auth/password-reset/confirm": {
+            "post": {
+                "tags": ["Auth"],
+                "summary": "Confirm a password reset",
+                "description": "Sets a new password with a one-time token and invalidates every refresh session for the user.",
+                "operationId": "resetPassword",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": { "$ref": "#/components/schemas/PasswordResetConfirm" }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Password reset successfully",
+                        "content": {
+                            "application/json": {
+                                "schema": { "$ref": "#/components/schemas/AcceptedResponse" }
+                            }
+                        }
+                    },
+                    "400": { "$ref": "#/components/responses/BadRequest" },
+                    "401": { "$ref": "#/components/responses/Unauthorized" },
+                    "500": { "$ref": "#/components/responses/InternalError" }
+                }
+            }
+        },
+        "/auth/me": {
+            "get": {
+                "tags": ["Auth"],
+                "summary": "Get the current user",
+                "description": "Requires a valid access token. Secrets such as password hashes are never returned.",
+                "operationId": "getCurrentUser",
+                "security": [{ "bearerAuth": [] }],
+                "responses": {
+                    "200": {
+                        "description": "Current user",
+                        "content": {
+                            "application/json": {
+                                "schema": { "$ref": "#/components/schemas/UserProfile" }
+                            }
+                        }
+                    },
+                    "401": { "$ref": "#/components/responses/Unauthorized" },
+                    "500": { "$ref": "#/components/responses/InternalError" }
                 }
             }
         }
     },
     "components": {
+        "securitySchemes": {
+            "bearerAuth": {
+                "type": "http",
+                "scheme": "bearer",
+                "bearerFormat": "JWT"
+            }
+        },
+        "responses": {
+            "BadRequest": {
+                "description": "Validation failed",
+                "content": {
+                    "application/json": {
+                        "schema": { "$ref": "#/components/schemas/Error" }
+                    }
+                }
+            },
+            "Unauthorized": {
+                "description": "Authentication failed or token is invalid, expired or reused",
+                "content": {
+                    "application/json": {
+                        "schema": { "$ref": "#/components/schemas/Error" }
+                    }
+                }
+            },
+            "Conflict": {
+                "description": "The resource already exists",
+                "content": {
+                    "application/json": {
+                        "schema": { "$ref": "#/components/schemas/Error" }
+                    }
+                }
+            },
+            "InternalError": {
+                "description": "Unexpected error; internals are never exposed",
+                "content": {
+                    "application/json": {
+                        "schema": { "$ref": "#/components/schemas/Error" }
+                    }
+                }
+            }
+        },
         "schemas": {
-            "Order": {
+            "RegisterRequest": {
                 "type": "object",
+                "required": ["email", "password"],
                 "properties": {
-                    "id": {
-                        "type": "integer",
-                        "format": "int64",
-                        "examples": [
-                            10
-                        ]
-                    },
-                    "petId": {
-                        "type": "integer",
-                        "format": "int64",
-                        "examples": [
-                            198772
-                        ]
-                    },
-                    "quantity": {
-                        "type": "integer",
-                        "format": "int32",
-                        "examples": [
-                            7
-                        ]
-                    },
-                    "shipDate": {
-                        "type": "string",
-                        "format": "date-time"
-                    },
-                    "status": {
-                        "type": "string",
-                        "description": "Order Status",
-                        "examples": [
-                            "approved"
-                        ],
-                        "enum": [
-                            "placed",
-                            "approved",
-                            "delivered"
-                        ]
-                    },
-                    "complete": {
-                        "type": "boolean"
-                    }
-                },
-                "xml": {
-                    "name": "order"
+                    "email": { "type": "string", "format": "email", "description": "Email address, normalized to lowercase" },
+                    "password": { "type": "string", "format": "password", "description": "Password following the application policy" }
                 }
             },
-            "Customer": {
+            "LoginRequest": {
                 "type": "object",
+                "required": ["email", "password"],
                 "properties": {
-                    "id": {
-                        "type": "integer",
-                        "format": "int64",
-                        "examples": [
-                            100000
-                        ]
-                    },
-                    "username": {
-                        "type": "string",
-                        "examples": [
-                            "fehguy"
-                        ]
-                    },
-                    "address": {
-                        "type": "array",
-                        "xml": {
-                            "name": "addresses",
-                            "wrapped": true
-                        },
-                        "items": {
-                            "$ref": "#/components/schemas/Address"
-                        }
-                    }
-                },
-                "xml": {
-                    "name": "customer"
+                    "email": { "type": "string", "format": "email" },
+                    "password": { "type": "string", "format": "password" }
                 }
             },
-            "Address": {
+            "RefreshRequest": {
                 "type": "object",
+                "required": ["refreshToken"],
                 "properties": {
-                    "street": {
-                        "type": "string",
-                        "examples": [
-                            "437 Lytton"
-                        ]
-                    },
-                    "city": {
-                        "type": "string",
-                        "examples": [
-                            "Palo Alto"
-                        ]
-                    },
-                    "state": {
-                        "type": "string",
-                        "examples": [
-                            "CA"
-                        ]
-                    },
-                    "zip": {
-                        "type": "string",
-                        "examples": [
-                            "94301"
-                        ]
-                    }
-                },
-                "xml": {
-                    "name": "address"
+                    "refreshToken": { "type": "string", "description": "Opaque refresh token" }
                 }
             },
-            "Category": {
+            "LogoutRequest": {
                 "type": "object",
+                "required": ["refreshToken"],
                 "properties": {
-                    "id": {
-                        "type": "integer",
-                        "format": "int64",
-                        "examples": [
-                            1
-                        ]
-                    },
-                    "name": {
-                        "type": "string",
-                        "examples": [
-                            "Dogs"
-                        ]
-                    }
-                },
-                "xml": {
-                    "name": "category"
+                    "refreshToken": { "type": "string", "description": "Opaque refresh token to revoke" }
                 }
             },
-            "User": {
+            "PasswordResetRequest": {
                 "type": "object",
+                "required": ["email"],
                 "properties": {
-                    "id": {
-                        "type": "integer",
-                        "format": "int64",
-                        "examples": [
-                            10
-                        ]
-                    },
-                    "username": {
-                        "type": "string",
-                        "examples": [
-                            "theUser"
-                        ]
-                    },
-                    "firstName": {
-                        "type": "string",
-                        "examples": [
-                            "John"
-                        ]
-                    },
-                    "lastName": {
-                        "type": "string",
-                        "examples": [
-                            "James"
-                        ]
-                    },
-                    "email": {
-                        "type": "string",
-                        "examples": [
-                            "john@email.com"
-                        ]
-                    },
-                    "password": {
-                        "type": "string",
-                        "examples": [
-                            "12345"
-                        ]
-                    },
-                    "phone": {
-                        "type": "string",
-                        "examples": [
-                            "12345"
-                        ]
-                    },
-                    "userStatus": {
-                        "type": "integer",
-                        "description": "User Status",
-                        "format": "int32",
-                        "examples": [
-                            1
-                        ]
-                    }
-                },
-                "xml": {
-                    "name": "user"
+                    "email": { "type": "string", "format": "email" }
                 }
             },
-            "Tag": {
+            "PasswordResetConfirm": {
                 "type": "object",
+                "required": ["token", "newPassword"],
                 "properties": {
-                    "id": {
-                        "type": "integer",
-                        "format": "int64"
-                    },
-                    "name": {
-                        "type": "string"
-                    }
-                },
-                "xml": {
-                    "name": "tag"
+                    "token": { "type": "string", "description": "Single-use password reset token" },
+                    "newPassword": { "type": "string", "format": "password" }
                 }
             },
-            "ApiResponse": {
+            "TokenPair": {
                 "type": "object",
+                "required": ["accessToken", "refreshToken"],
                 "properties": {
-                    "code": {
-                        "type": "integer",
-                        "format": "int32"
-                    },
-                    "type": {
-                        "type": "string"
-                    },
-                    "message": {
-                        "type": "string"
-                    }
-                },
-                "xml": {
-                    "name": "##default"
+                    "accessToken": { "type": "string", "description": "Short-lived JWT access token" },
+                    "refreshToken": { "type": "string", "description": "Opaque refresh token" }
+                }
+            },
+            "RegisteredUser": {
+                "type": "object",
+                "required": ["id", "email"],
+                "properties": {
+                    "id": { "type": "string", "format": "uuid" },
+                    "email": { "type": "string", "format": "email" }
+                }
+            },
+            "UserProfile": {
+                "type": "object",
+                "required": ["id", "email", "createdAt", "updatedAt"],
+                "properties": {
+                    "id": { "type": "string", "format": "uuid" },
+                    "email": { "type": "string", "format": "email" },
+                    "createdAt": { "type": "string", "format": "date-time" },
+                    "updatedAt": { "type": "string", "format": "date-time" }
+                }
+            },
+            "AcceptedResponse": {
+                "type": "object",
+                "required": ["message"],
+                "properties": {
+                    "message": { "type": "string", "description": "Generic confirmation message" }
                 }
             },
             "Error": {
                 "type": "object",
+                "required": ["error"],
                 "properties": {
-                    "code": {
-                        "type": "string"
-                    },
-                    "message": {
-                        "type": "string"
-                    }
-                },
-                "required": [
-                    "code",
-                    "message"
-                ]
-            }
-        },
-        "requestBodies": {
-            "UserArray": {
-                "description": "List of user object",
-                "content": {
-                    "application/json": {
-                        "schema": {
-                            "type": "array",
-                            "items": {
-                                "$ref": "#/components/schemas/User"
+                    "error": {
+                        "type": "object",
+                        "required": ["code", "message"],
+                        "properties": {
+                            "code": { "type": "string", "description": "Stable machine-readable error code" },
+                            "message": { "type": "string", "description": "Human-readable message without internal details" },
+                            "details": {
+                                "type": "array",
+                                "description": "Optional per-field validation details",
+                                "items": {
+                                    "type": "object",
+                                    "required": ["field", "message"],
+                                    "properties": {
+                                        "field": { "type": "string" },
+                                        "message": { "type": "string" }
+                                    }
+                                }
                             }
                         }
                     }
                 }
-            }
-        },
-        "securitySchemes": {
-            "petstore_auth": {
-                "type": "oauth2",
-                "flows": {
-                    "implicit": {
-                        "authorizationUrl": "https://petstore3.swagger.io/oauth/authorize",
-                        "scopes": {
-                            "write:pets": "modify pets in your account",
-                            "read:pets": "read your pets"
-                        }
-                    }
-                }
-            },
-            "api_key": {
-                "type": "apiKey",
-                "name": "api_key",
-                "in": "header"
             }
         }
     }
