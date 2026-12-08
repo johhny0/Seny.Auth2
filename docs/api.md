@@ -1,31 +1,57 @@
 # API reference
 
-All paths are relative to the local server `http://localhost:3002`. Request and response bodies are JSON. The contracts below follow [PLAN.md](PLAN.md); they describe the target API, so route availability depends on the implementation phases (T2.x use cases and T3.1 wiring). The machine-readable version lives in `src/swagger/swagger.json` and is browsable at `/docs`.
+Base URL: `http://localhost:3002` (`API_PORT`). Request and response bodies are JSON unless a response is explicitly described as empty. This document describes the **implemented** core API; `docs/PLAN.md` tracks task status. The machine-readable contract is `src/swagger/swagger.json`, browsable at `/docs` (raw JSON at `/swagger`).
 
 ## Authentication
 
-Protected routes require `Authorization: Bearer <accessToken>`. Refresh and logout take the opaque refresh token in the JSON body, not in a header.
+`GET /auth/me` requires the header `Authorization: Bearer <accessToken>`. A missing, malformed or expired access token returns `401 UNAUTHORIZED`. Refresh and logout take the opaque refresh token in the JSON body, not in a header. Refresh tokens are never accepted as bearer tokens.
 
-## Generic error shape
+## Rate limiting
 
-Errors never expose internals. Every non-2xx response uses the same envelope:
+`POST /auth/login`, `POST /auth/refresh`, `POST /auth/password-reset/request` and `POST /auth/password-reset/confirm` are limited to **100 requests per 15 minutes per client IP**. Exceeding the limit returns `429 RATE_LIMITED` with the standard error envelope. Registration, logout and `/auth/me` are not rate-limited. Phase 5 2FA endpoints will use the same limiter.
+
+## Validation rules
+
+Applied by `express-validator` at the HTTP boundary, before any use case runs:
+
+- `email`: trimmed, valid email format, normalized (lowercased) — register, login and password-reset request.
+- `password` / `newPassword`: string of **8–72 characters** — register, login and password-reset confirm.
+- `refreshToken` / `token`: non-empty trimmed strings — refresh, logout and password-reset confirm.
+
+Invalid input returns `400 VALIDATION_ERROR`; `details` holds the raw `express-validator` field entries (for example `{ type, value, msg, path, location }`). A syntactically malformed JSON body returns `400 INVALID_JSON` before validation runs.
+
+## Error envelope
+
+Errors never leak internals. Every handled error uses this shape:
 
 ```json
 {
   "error": {
     "code": "INVALID_CREDENTIALS",
-    "message": "Invalid email or password."
+    "message": "Invalid email or password"
   }
 }
 ```
 
-`code` is a stable machine-readable string; `message` is a human-readable sentence without stack traces or database details. Validation errors (400) may add `details` array entries with `field` and `message`. Unknown emails and wrong passwords both return the same `INVALID_CREDENTIALS` 401.
+`code` is a stable machine-readable string and `message` is a human-readable sentence with no stack trace or database detail. `details` is optional and is only present for validation failures.
 
-Common codes: `VALIDATION_ERROR` (400), `EMAIL_ALREADY_EXISTS` (409), `INVALID_CREDENTIALS` (401), `INVALID_TOKEN` (401), `UNAUTHORIZED` (401), `INTERNAL_ERROR` (500). The exact code values are finalized with the error middleware in T1.3 and T4.3.
+| Status | Code | Meaning |
+|---|---|---|
+| 400 | `VALIDATION_ERROR` | Request body fails a validation rule |
+| 400 | `INVALID_JSON` | Malformed JSON body |
+| 400 | `INVALID_RESET_TOKEN` | Reset token invalid, expired or already used |
+| 401 | `INVALID_CREDENTIALS` | Unknown email or wrong password (same response for both) |
+| 401 | `INVALID_REFRESH_TOKEN` | Refresh token unknown, expired, revoked or reused |
+| 401 | `UNAUTHORIZED` | Missing, malformed or expired access token |
+| 409 | `EMAIL_IN_USE` | Email is already registered |
+| 429 | `RATE_LIMITED` | Rate limit exceeded on a login/refresh/password-reset endpoint |
+| 500 | `INTERNAL_ERROR` | Unexpected failure |
+
+Unmatched paths fall through to the service's legacy `404` handler, which returns `{ "msg": "..." }` rather than this envelope.
 
 ## POST /auth/register
 
-Create an account with an email and password. Emails are normalized to lowercase.
+Create an account. The email is normalized to lowercase; the password is hashed with bcrypt.
 
 **Request body**
 
@@ -43,13 +69,13 @@ Create an account with an email and password. Emails are normalized to lowercase
 
 | Status | Code | When |
 |---|---|---|
-| 400 | `VALIDATION_ERROR` | Missing/malformed email or password that fails policy |
-| 409 | `EMAIL_ALREADY_EXISTS` | Email is already registered |
+| 400 | `VALIDATION_ERROR`, `INVALID_JSON` | Invalid fields or malformed JSON |
+| 409 | `EMAIL_IN_USE` | Email is already registered |
 | 500 | `INTERNAL_ERROR` | Unexpected failure |
 
 ## POST /auth/login
 
-Exchange credentials for a token pair.
+Exchange credentials for a token pair. Rate-limited.
 
 **Request body**
 
@@ -67,15 +93,16 @@ Exchange credentials for a token pair.
 
 | Status | Code | When |
 |---|---|---|
-| 400 | `VALIDATION_ERROR` | Missing/malformed fields |
-| 401 | `INVALID_CREDENTIALS` | Unknown email or wrong password (same response for both) |
+| 400 | `VALIDATION_ERROR`, `INVALID_JSON` | Invalid fields or malformed JSON |
+| 401 | `INVALID_CREDENTIALS` | Unknown email or wrong password (identical response) |
+| 429 | `RATE_LIMITED` | More than 100 requests in 15 minutes |
 | 500 | `INTERNAL_ERROR` | Unexpected failure |
 
-In Phase 5, an account with 2FA enabled returns a challenge instead of the token pair: `200 { "requiresTwoFactor": true, "mfaToken": "<short-lived token>" }`, followed by `POST /auth/2fa/login`.
+**Phase 5 (planned):** for an account with 2FA enabled, login returns `200 { "requiresTwoFactor": true, "mfaToken": "<short-lived token>" }` instead of the token pair, to be completed via `POST /auth/2fa/login`.
 
 ## POST /auth/refresh
 
-Rotate a refresh token. The presented token is revoked and a new pair is returned. Reuse of an already-rotated token revokes the entire token family.
+Rotate a refresh token: the presented token is revoked and a new pair in the same token family is returned. Reusing an already-rotated token returns `401` and revokes the **entire family**. Rate-limited.
 
 **Request body**
 
@@ -93,13 +120,14 @@ Rotate a refresh token. The presented token is revoked and a new pair is returne
 
 | Status | Code | When |
 |---|---|---|
-| 400 | `VALIDATION_ERROR` | Missing refresh token |
-| 401 | `INVALID_TOKEN` | Unknown, expired, revoked or reused token |
+| 400 | `VALIDATION_ERROR`, `INVALID_JSON` | Missing token or malformed JSON |
+| 401 | `INVALID_REFRESH_TOKEN` | Unknown, expired, revoked or reused token (reuse also revokes the family) |
+| 429 | `RATE_LIMITED` | More than 100 requests in 15 minutes |
 | 500 | `INTERNAL_ERROR` | Unexpected failure |
 
 ## POST /auth/logout
 
-Revoke the presented refresh token. An unknown or already-revoked token is a no-op.
+Revoke the presented refresh token. Idempotent: an unknown or already-revoked token produces the same silent success. No rate limit.
 
 **Request body**
 
@@ -107,18 +135,18 @@ Revoke the presented refresh token. An unknown or already-revoked token is a no-
 { "refreshToken": "<opaque token>" }
 ```
 
-**Success — 204**, no body.
+**Success — 204**, empty body.
 
 **Errors**
 
 | Status | Code | When |
 |---|---|---|
-| 400 | `VALIDATION_ERROR` | Missing refresh token |
+| 400 | `VALIDATION_ERROR`, `INVALID_JSON` | Missing token or malformed JSON |
 | 500 | `INTERNAL_ERROR` | Unexpected failure |
 
 ## POST /auth/password-reset/request
 
-Ask for a password reset token. The endpoint always returns the same 202 response for any syntactically valid email, so callers cannot enumerate accounts. A known account receives a short-lived, single-use token through `PasswordResetSender` (development logs it; production needs an email adapter).
+Ask for a password reset. For any syntactically valid email the response is the same empty `202`, so accounts cannot be enumerated. For a known account a short-lived, single-use token is stored as a hash and delivered through `PasswordResetSender` (development logs it; production needs an email adapter). Rate-limited.
 
 **Request body**
 
@@ -126,22 +154,19 @@ Ask for a password reset token. The endpoint always returns the same 202 respons
 { "email": "user@example.com" }
 ```
 
-**Success — 202** (identical for known and unknown accounts)
-
-```json
-{ "message": "If the account exists, a password reset link has been sent." }
-```
+**Success — 202**, empty body (identical for known and unknown accounts).
 
 **Errors**
 
 | Status | Code | When |
 |---|---|---|
-| 400 | `VALIDATION_ERROR` | Missing or malformed email |
+| 400 | `VALIDATION_ERROR`, `INVALID_JSON` | Invalid email or malformed JSON |
+| 429 | `RATE_LIMITED` | More than 100 requests in 15 minutes |
 | 500 | `INTERNAL_ERROR` | Unexpected failure |
 
 ## POST /auth/password-reset/confirm
 
-Set a new password using the one-time token. A successful reset invalidates all refresh sessions for the user.
+Set a new password using the one-time token. The token is consumed and every refresh session for the user is revoked. Rate-limited.
 
 **Request body**
 
@@ -149,47 +174,42 @@ Set a new password using the one-time token. A successful reset invalidates all 
 { "token": "<one-time token>", "newPassword": "a new strong password" }
 ```
 
-**Success — 200**
-
-```json
-{ "message": "Password reset successfully." }
-```
+**Success — 200**, empty body.
 
 **Errors**
 
 | Status | Code | When |
 |---|---|---|
-| 400 | `VALIDATION_ERROR` | Missing/malformed token or weak new password |
-| 401 | `INVALID_TOKEN` | Invalid, expired or already-used token (generic message) |
+| 400 | `VALIDATION_ERROR`, `INVALID_JSON` | Invalid fields or malformed JSON |
+| 400 | `INVALID_RESET_TOKEN` | Invalid, expired or already-used token (generic message) |
+| 429 | `RATE_LIMITED` | More than 100 requests in 15 minutes |
 | 500 | `INTERNAL_ERROR` | Unexpected failure |
 
 ## GET /auth/me
 
-Return the authenticated user. Requires `Authorization: Bearer <accessToken>`. No request body.
+Return the authenticated user's id and email. Requires `Authorization: Bearer <accessToken>`; no request body.
 
 **Success — 200**
 
 ```json
 {
   "id": "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d",
-  "email": "user@example.com",
-  "createdAt": "2026-01-01T00:00:00.000Z",
-  "updatedAt": "2026-01-01T00:00:00.000Z"
+  "email": "user@example.com"
 }
 ```
 
-Password hashes, reset token hashes and other secrets are never returned.
+No password hash, reset-token hash or other secret is returned.
 
 **Errors**
 
 | Status | Code | When |
 |---|---|---|
-| 401 | `UNAUTHORIZED` | Missing, malformed or expired access token |
+| 401 | `UNAUTHORIZED` | Missing, malformed or expired access token, or unknown user |
 | 500 | `INTERNAL_ERROR` | Unexpected failure |
 
 ## Planned for Phase 5 (2FA)
 
-These endpoints are **not implemented yet** and are documented only as the planned contract:
+These endpoints are **not implemented yet**; they are documented only as the planned contract:
 
 | Method | Path | Body | Result |
 |---|---|---|---|
@@ -197,4 +217,4 @@ These endpoints are **not implemented yet** and are documented only as the plann
 | POST | `/auth/2fa/enable` | `{ code }` | Enables 2FA after a valid TOTP code |
 | POST | `/auth/2fa/login` | `{ mfaToken, code }` | Token pair when the MFA challenge succeeds |
 
-TOTP secrets are encrypted at rest. Recovery codes are deferred and are not part of this version.
+TOTP secrets will be encrypted at rest. The 2FA endpoints will share the 100 requests / 15 minutes limiter. Recovery codes are deferred: they remain an explicit open item for review after all planned tasks are complete (after T5.5).

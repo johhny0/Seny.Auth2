@@ -2,19 +2,19 @@
     "openapi": "3.0.3",
     "info": {
         "title": "Seny.Auth API",
-        "description": "Authentication microservice for the Seny platform: email/password login, JWT access tokens, rotating refresh tokens and password reset. TOTP two-factor authentication is planned for Phase 5; recovery codes are deferred. Endpoint contracts follow docs/PLAN.md.",
+        "description": "Authentication microservice for the Seny platform: email/password registration and login, short-lived JWT access tokens, rotating opaque refresh tokens with family revocation on reuse, password reset, and current-user lookup. Protected routes use Authorization: Bearer <accessToken>. Login, refresh and both password-reset endpoints are limited to 100 requests per 15 minutes per client IP. TOTP two-factor authentication (POST /auth/2fa/setup, /auth/2fa/enable, /auth/2fa/login) is planned for Phase 5 and is not implemented yet; recovery codes are deferred. All errors use the { error: { code, message, details? } } envelope.",
         "version": "1.0.0"
     },
     "servers": [
         {
             "url": "http://localhost:3002",
-            "description": "Local development server"
+            "description": "Local development server (API_PORT)"
         }
     ],
     "tags": [
         {
             "name": "Auth",
-            "description": "Registration, login, token rotation, password reset and current-user lookup"
+            "description": "Registration, login, token rotation, logout, password reset and current-user lookup. Phase 5 2FA endpoints are planned, not implemented."
         }
     ],
     "paths": {
@@ -22,7 +22,7 @@
             "post": {
                 "tags": ["Auth"],
                 "summary": "Register a new user",
-                "description": "Creates an account. Email is normalized to lowercase.",
+                "description": "Creates an account. Email is trimmed and normalized to lowercase; password must be 8-72 characters.",
                 "operationId": "registerUser",
                 "requestBody": {
                     "required": true,
@@ -51,7 +51,7 @@
             "post": {
                 "tags": ["Auth"],
                 "summary": "Log in with email and password",
-                "description": "Returns a token pair. Unknown emails and wrong passwords produce the same 401 response. Planned for Phase 5: an account with 2FA enabled returns { requiresTwoFactor, mfaToken } instead of the token pair.",
+                "description": "Returns a JWT access token and an opaque refresh token. Unknown emails and wrong passwords both return 401 INVALID_CREDENTIALS. Rate-limited to 100 requests per 15 minutes. Planned for Phase 5: an account with 2FA enabled returns { requiresTwoFactor, mfaToken } instead of the token pair, followed by POST /auth/2fa/login.",
                 "operationId": "loginUser",
                 "requestBody": {
                     "required": true,
@@ -63,7 +63,7 @@
                 },
                 "responses": {
                     "200": {
-                        "description": "Token pair (or the planned 2FA challenge in Phase 5)",
+                        "description": "Token pair (the 2FA challenge described above is planned for Phase 5)",
                         "content": {
                             "application/json": {
                                 "schema": { "$ref": "#/components/schemas/TokenPair" }
@@ -71,7 +71,8 @@
                         }
                     },
                     "400": { "$ref": "#/components/responses/BadRequest" },
-                    "401": { "$ref": "#/components/responses/Unauthorized" },
+                    "401": { "$ref": "#/components/responses/InvalidCredentials" },
+                    "429": { "$ref": "#/components/responses/RateLimited" },
                     "500": { "$ref": "#/components/responses/InternalError" }
                 }
             }
@@ -80,7 +81,7 @@
             "post": {
                 "tags": ["Auth"],
                 "summary": "Rotate a refresh token",
-                "description": "Revokes the presented token and returns a new pair. Reuse of an already-rotated token revokes the whole token family.",
+                "description": "Revokes the presented token and returns a new pair in the same token family. Reusing an already-rotated token returns 401 INVALID_REFRESH_TOKEN and revokes the whole family. Rate-limited to 100 requests per 15 minutes.",
                 "operationId": "refreshAccessToken",
                 "requestBody": {
                     "required": true,
@@ -100,7 +101,8 @@
                         }
                     },
                     "400": { "$ref": "#/components/responses/BadRequest" },
-                    "401": { "$ref": "#/components/responses/Unauthorized" },
+                    "401": { "$ref": "#/components/responses/InvalidRefreshToken" },
+                    "429": { "$ref": "#/components/responses/RateLimited" },
                     "500": { "$ref": "#/components/responses/InternalError" }
                 }
             }
@@ -109,7 +111,7 @@
             "post": {
                 "tags": ["Auth"],
                 "summary": "Revoke a refresh token",
-                "description": "Revokes the presented token. Unknown or already-revoked tokens are a no-op.",
+                "description": "Revokes the presented token. Idempotent: unknown or already-revoked tokens still return 204 with no body.",
                 "operationId": "logout",
                 "requestBody": {
                     "required": true,
@@ -120,7 +122,7 @@
                     }
                 },
                 "responses": {
-                    "204": { "description": "Token revoked" },
+                    "204": { "description": "Token revoked; empty body" },
                     "400": { "$ref": "#/components/responses/BadRequest" },
                     "500": { "$ref": "#/components/responses/InternalError" }
                 }
@@ -130,7 +132,7 @@
             "post": {
                 "tags": ["Auth"],
                 "summary": "Request a password reset",
-                "description": "Always returns 202 for a syntactically valid email so accounts cannot be enumerated. A short-lived, single-use token is delivered through the PasswordResetSender port.",
+                "description": "Always returns an empty 202 for a syntactically valid email so accounts cannot be enumerated. A short-lived, single-use token is stored as a hash and delivered through the PasswordResetSender port (development logs it). Rate-limited to 100 requests per 15 minutes.",
                 "operationId": "requestPasswordReset",
                 "requestBody": {
                     "required": true,
@@ -141,15 +143,9 @@
                     }
                 },
                 "responses": {
-                    "202": {
-                        "description": "Request accepted (identical for known and unknown accounts)",
-                        "content": {
-                            "application/json": {
-                                "schema": { "$ref": "#/components/schemas/AcceptedResponse" }
-                            }
-                        }
-                    },
+                    "202": { "description": "Request accepted; empty body, identical for known and unknown accounts" },
                     "400": { "$ref": "#/components/responses/BadRequest" },
+                    "429": { "$ref": "#/components/responses/RateLimited" },
                     "500": { "$ref": "#/components/responses/InternalError" }
                 }
             }
@@ -158,7 +154,7 @@
             "post": {
                 "tags": ["Auth"],
                 "summary": "Confirm a password reset",
-                "description": "Sets a new password with a one-time token and invalidates every refresh session for the user.",
+                "description": "Sets a new password with a one-time token, consumes the token and invalidates every refresh session for the user. Returns 200 with no body. Rate-limited to 100 requests per 15 minutes.",
                 "operationId": "resetPassword",
                 "requestBody": {
                     "required": true,
@@ -169,16 +165,9 @@
                     }
                 },
                 "responses": {
-                    "200": {
-                        "description": "Password reset successfully",
-                        "content": {
-                            "application/json": {
-                                "schema": { "$ref": "#/components/schemas/AcceptedResponse" }
-                            }
-                        }
-                    },
+                    "200": { "description": "Password reset successfully; empty body" },
                     "400": { "$ref": "#/components/responses/BadRequest" },
-                    "401": { "$ref": "#/components/responses/Unauthorized" },
+                    "429": { "$ref": "#/components/responses/RateLimited" },
                     "500": { "$ref": "#/components/responses/InternalError" }
                 }
             }
@@ -187,7 +176,7 @@
             "get": {
                 "tags": ["Auth"],
                 "summary": "Get the current user",
-                "description": "Requires a valid access token. Secrets such as password hashes are never returned.",
+                "description": "Requires Authorization: Bearer <accessToken>. Returns the user's id and email; secrets such as password hashes are never returned.",
                 "operationId": "getCurrentUser",
                 "security": [{ "bearerAuth": [] }],
                 "responses": {
@@ -210,20 +199,21 @@
             "bearerAuth": {
                 "type": "http",
                 "scheme": "bearer",
-                "bearerFormat": "JWT"
+                "bearerFormat": "JWT",
+                "description": "Send as Authorization: Bearer <accessToken>; currently used by GET /auth/me."
             }
         },
         "responses": {
             "BadRequest": {
-                "description": "Validation failed",
+                "description": "Bad request: validation failed (VALIDATION_ERROR, with express-validator entries in details), malformed JSON (INVALID_JSON), or an invalid/expired reset token (INVALID_RESET_TOKEN on password-reset/confirm)",
                 "content": {
                     "application/json": {
                         "schema": { "$ref": "#/components/schemas/Error" }
                     }
                 }
             },
-            "Unauthorized": {
-                "description": "Authentication failed or token is invalid, expired or reused",
+            "InvalidJson": {
+                "description": "Malformed JSON body (INVALID_JSON)",
                 "content": {
                     "application/json": {
                         "schema": { "$ref": "#/components/schemas/Error" }
@@ -231,7 +221,47 @@
                 }
             },
             "Conflict": {
-                "description": "The resource already exists",
+                "description": "Email already registered (EMAIL_IN_USE)",
+                "content": {
+                    "application/json": {
+                        "schema": { "$ref": "#/components/schemas/Error" }
+                    }
+                }
+            },
+            "InvalidCredentials": {
+                "description": "Unknown email or wrong password (INVALID_CREDENTIALS); the same response is used for both",
+                "content": {
+                    "application/json": {
+                        "schema": { "$ref": "#/components/schemas/Error" }
+                    }
+                }
+            },
+            "InvalidRefreshToken": {
+                "description": "Refresh token unknown, expired, revoked or reused (INVALID_REFRESH_TOKEN); reuse revokes the whole token family",
+                "content": {
+                    "application/json": {
+                        "schema": { "$ref": "#/components/schemas/Error" }
+                    }
+                }
+            },
+            "Unauthorized": {
+                "description": "Missing, malformed or expired access token (UNAUTHORIZED)",
+                "content": {
+                    "application/json": {
+                        "schema": { "$ref": "#/components/schemas/Error" }
+                    }
+                }
+            },
+            "InvalidResetToken": {
+                "description": "Invalid, expired or already-used reset token (INVALID_RESET_TOKEN)",
+                "content": {
+                    "application/json": {
+                        "schema": { "$ref": "#/components/schemas/Error" }
+                    }
+                }
+            },
+            "RateLimited": {
+                "description": "Too many requests (RATE_LIMITED): 100 requests per 15 minutes per client IP",
                 "content": {
                     "application/json": {
                         "schema": { "$ref": "#/components/schemas/Error" }
@@ -239,7 +269,7 @@
                 }
             },
             "InternalError": {
-                "description": "Unexpected error; internals are never exposed",
+                "description": "Unexpected error; internals are never exposed (INTERNAL_ERROR)",
                 "content": {
                     "application/json": {
                         "schema": { "$ref": "#/components/schemas/Error" }
@@ -252,8 +282,8 @@
                 "type": "object",
                 "required": ["email", "password"],
                 "properties": {
-                    "email": { "type": "string", "format": "email", "description": "Email address, normalized to lowercase" },
-                    "password": { "type": "string", "format": "password", "description": "Password following the application policy" }
+                    "email": { "type": "string", "format": "email", "description": "Valid email address; normalized to lowercase" },
+                    "password": { "type": "string", "format": "password", "minLength": 8, "maxLength": 72 }
                 }
             },
             "LoginRequest": {
@@ -261,21 +291,21 @@
                 "required": ["email", "password"],
                 "properties": {
                     "email": { "type": "string", "format": "email" },
-                    "password": { "type": "string", "format": "password" }
+                    "password": { "type": "string", "format": "password", "minLength": 8, "maxLength": 72 }
                 }
             },
             "RefreshRequest": {
                 "type": "object",
                 "required": ["refreshToken"],
                 "properties": {
-                    "refreshToken": { "type": "string", "description": "Opaque refresh token" }
+                    "refreshToken": { "type": "string", "minLength": 1, "description": "Opaque refresh token" }
                 }
             },
             "LogoutRequest": {
                 "type": "object",
                 "required": ["refreshToken"],
                 "properties": {
-                    "refreshToken": { "type": "string", "description": "Opaque refresh token to revoke" }
+                    "refreshToken": { "type": "string", "minLength": 1, "description": "Opaque refresh token to revoke" }
                 }
             },
             "PasswordResetRequest": {
@@ -289,8 +319,8 @@
                 "type": "object",
                 "required": ["token", "newPassword"],
                 "properties": {
-                    "token": { "type": "string", "description": "Single-use password reset token" },
-                    "newPassword": { "type": "string", "format": "password" }
+                    "token": { "type": "string", "minLength": 1, "description": "Single-use password reset token" },
+                    "newPassword": { "type": "string", "format": "password", "minLength": 8, "maxLength": 72 }
                 }
             },
             "TokenPair": {
@@ -311,19 +341,10 @@
             },
             "UserProfile": {
                 "type": "object",
-                "required": ["id", "email", "createdAt", "updatedAt"],
+                "required": ["id", "email"],
                 "properties": {
                     "id": { "type": "string", "format": "uuid" },
-                    "email": { "type": "string", "format": "email" },
-                    "createdAt": { "type": "string", "format": "date-time" },
-                    "updatedAt": { "type": "string", "format": "date-time" }
-                }
-            },
-            "AcceptedResponse": {
-                "type": "object",
-                "required": ["message"],
-                "properties": {
-                    "message": { "type": "string", "description": "Generic confirmation message" }
+                    "email": { "type": "string", "format": "email" }
                 }
             },
             "Error": {
@@ -334,17 +355,34 @@
                         "type": "object",
                         "required": ["code", "message"],
                         "properties": {
-                            "code": { "type": "string", "description": "Stable machine-readable error code" },
+                            "code": {
+                                "type": "string",
+                                "enum": [
+                                    "VALIDATION_ERROR",
+                                    "INVALID_JSON",
+                                    "EMAIL_IN_USE",
+                                    "INVALID_CREDENTIALS",
+                                    "INVALID_REFRESH_TOKEN",
+                                    "UNAUTHORIZED",
+                                    "INVALID_RESET_TOKEN",
+                                    "RATE_LIMITED",
+                                    "INTERNAL_ERROR"
+                                ],
+                                "description": "Stable machine-readable error code"
+                            },
                             "message": { "type": "string", "description": "Human-readable message without internal details" },
                             "details": {
                                 "type": "array",
-                                "description": "Optional per-field validation details",
+                                "description": "Optional express-validator field entries, present only for VALIDATION_ERROR",
                                 "items": {
                                     "type": "object",
-                                    "required": ["field", "message"],
+                                    "description": "An express-validator error entry, e.g. { type, value, msg, path, location }",
                                     "properties": {
-                                        "field": { "type": "string" },
-                                        "message": { "type": "string" }
+                                        "type": { "type": "string" },
+                                        "value": {},
+                                        "msg": { "type": "string" },
+                                        "path": { "type": "string" },
+                                        "location": { "type": "string" }
                                     }
                                 }
                             }
