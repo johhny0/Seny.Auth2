@@ -4,6 +4,9 @@ export interface User {
     passwordHash: string;
     passwordResetTokenHash: string | null;
     passwordResetExpiresAt: Date | null;
+    twoFactorEnabled: boolean;
+    // Stored encrypted at rest; the domain only sees the stored string.
+    twoFactorSecret: string | null;
     createdAt: Date;
     updatedAt: Date;
 }

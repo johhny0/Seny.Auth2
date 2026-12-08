@@ -8,6 +8,13 @@
       "when": 1796693452972,
       "tag": "0000_complex_deadpool",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796695616519,
+      "tag": "0001_violet_stick",
+      "breakpoints": true
     }
   ]
 }

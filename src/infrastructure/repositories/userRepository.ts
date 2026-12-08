@@ -15,6 +15,8 @@ function toUser(row: UserRow): User {
         passwordHash: row.passwordHash,
         passwordResetTokenHash: row.passwordResetTokenHash,
         passwordResetExpiresAt: row.passwordResetExpiresAt,
+        twoFactorEnabled: row.twoFactorEnabled,
+        twoFactorSecret: row.twoFactorSecret,
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
     };
@@ -69,6 +71,8 @@ export class UserRepositoryImpl implements UserRepository {
                 passwordHash: user.passwordHash,
                 passwordResetTokenHash: user.passwordResetTokenHash,
                 passwordResetExpiresAt: user.passwordResetExpiresAt,
+                twoFactorEnabled: user.twoFactorEnabled,
+                twoFactorSecret: user.twoFactorSecret,
                 updatedAt: new Date(),
             })
             .where(eq(users.id, user.id))
