@@ -5,10 +5,13 @@
     "main": "./dist/index.js",
     "scripts": {
         "dev": "ts-node-dev --poll --respawn --transpile-only --ignore-watch node_modules ./src/index.ts",
-        "test": "echo \"Error: no test specified\" && exit 1",
+        "test": "vitest run --passWithNoTests",
+        "test:watch": "vitest",
         "lint": "eslint src/**/*.ts",
         "start": "node ./dist/index.js",
-        "build": "tsc -p ."
+        "build": "tsc -p .",
+        "db:generate": "drizzle-kit generate",
+        "db:migrate": "drizzle-kit migrate"
     },
     "repository": {
         "type": "git",
@@ -25,24 +28,34 @@
     "dependencies": {
         "@eslint/config-array": "^0.23.5",
         "@eslint/object-schema": "^3.0.3",
+        "bcryptjs": "^3.0.3",
         "cors": "^2.8.6",
         "dotenv": "^17.4.2",
+        "drizzle-orm": "^0.45.4",
         "express": "^5.2.1",
+        "express-rate-limit": "^8.7.5",
         "express-validator": "^7.3.2",
         "helmet": "^8.2.0",
+        "jsonwebtoken": "^9.0.3",
         "morgan": "^1.10.1",
+        "postgres": "^4.2.0",
         "swagger-jsdoc": "^6.3.0",
         "swagger-ui": "^5.33.1",
         "swagger-ui-express": "^5.0.1"
     },
     "devDependencies": {
+        "@types/cors": "^2.8.19",
+        "@types/express": "^5.0.6",
+        "@types/jsonwebtoken": "^9.0.10",
+        "@types/morgan": "^1.9.10",
+        "@types/supertest": "^7.2.1",
         "@types/swagger-jsdoc": "^6.0.4",
         "@types/swagger-ui": "^5.32.0",
         "@types/swagger-ui-express": "^4.1.8",
-        "@types/cors": "^2.8.19",
-        "@types/express": "^5.0.6",
-        "@types/morgan": "^1.9.10",
+        "drizzle-kit": "^0.31.11",
+        "supertest": "^7.3.2",
         "ts-node-dev": "^2.0.0",
-        "typescript": "^6.0.3"
+        "typescript": "^6.0.3",
+        "vitest": "^4.1.12"
     }
 }

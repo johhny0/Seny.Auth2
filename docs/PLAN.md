@@ -118,7 +118,7 @@ The ID is the **dependency order**, not a single file queue. Tasks in the same p
 ### Phase 0 — Foundation
 
 - [x] **T0.1** Fix `EnvConfig`: parse booleans with `=== "true"`, add `databaseUrl`, `jwtSecret`, `jwtExpiresIn`, token TTLs, align port to 3002, set app name to Auth. *(depends: none; parallel: with T0.2)*
-- [ ] **T0.2** Add Phase 0 dependencies, `db:*` / `test` scripts, and `.env.example`. *(depends: none; parallel: with T0.1)*
+- [x] **T0.2** Add Phase 0 dependencies, `db:*` / `test` scripts, and `.env.example`. *(depends: none; parallel: with T0.1)*
 - [ ] **T0.3** Define the initial ports in `src/domain/ports.ts` and the `User` entity; establish English-only comment/doc convention. *(depends: none; parallel: with T0.1)*
 
 ### Phase 1 — Adapters (four parallel lanes)
@@ -175,3 +175,5 @@ T3.1 is the join point for Phases 1–2; T3.3 starts once it is done, then tests
 ## Deliberately deferred
 
 2FA recovery codes, email verification, audit log. Recovery codes can be added with the 2FA phase when account recovery is required. `PasswordResetSender` currently logs the token in dev only — swap in an email adapter before production; that is a documented ceiling, not a forgotten task.
+
+**Open item — revisit after all planned tasks are complete (after T5.5):** decide whether to implement 2FA recovery codes. This is an explicit follow-up requested by the project owner; do not close it silently.
