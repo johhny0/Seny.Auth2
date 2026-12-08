@@ -8,15 +8,17 @@ import { EnvConfig } from "../envConfig";
 
 export class ExpressService {
 
-    private app: Express = express();
+    private readonly app: Express = express();
 
-    config(config: EnvConfig): Express {
+    constructor(private readonly config: EnvConfig) { }
 
-        if (config.useCors)
+    configure(): Express {
+
+        if (this.config.useCors)
             this.app.use(cors());
-        if (config.useMorgan)
-            this.app.use(morgan(config.morganFormat));
-        if (config.useHelmet)
+        if (this.config.useMorgan)
+            this.app.use(morgan(this.config.morganFormat));
+        if (this.config.useHelmet)
             this.app.use(helmet());
 
         this.app.use(express.json());

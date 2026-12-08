@@ -7,8 +7,7 @@ async function main() {
     const config = new EnvConfig();
     config.load();
 
-    const expressService = new ExpressService()
-    const app = expressService.config(config);
+    const app = new ExpressService(config).configure();
 
     setupSwagger(app);
 
