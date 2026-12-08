@@ -143,7 +143,7 @@ The ID is the **dependency order**, not a single file queue. Tasks in the same p
 ### Phase 4 — Verification (three parallel lanes)
 
 - [x] **T4.1** Unit tests: hasher, token issuer, opaque token, token pair, TTL parser and use cases (TOTP/cipher tests deferred to T5.5). *(depends: T2.1, T2.2, T2.3; parallel: T4.2, T4.3)*
-- [ ] **T4.2** Integration tests with supertest: register/login/refresh/logout/reset happy and sad paths. *(depends: T3.3; parallel: T4.1, T4.3)*
+- [x] **T4.2** Integration tests with supertest: register/login/refresh/logout/reset happy and sad paths. *(depends: T3.3; parallel: T4.1, T4.3)*
 - [ ] **T4.3** Finalize English docs and OpenAPI for the core API. *(depends: T3.1; parallel: T4.1, T4.2)*
 
 ### Phase 5 — 2FA (end of the queue)
