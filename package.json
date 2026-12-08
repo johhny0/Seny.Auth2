@@ -26,8 +26,6 @@
     },
     "homepage": "https://github.com/johhny0/seny.users#readme",
     "dependencies": {
-        "@eslint/config-array": "^0.23.5",
-        "@eslint/object-schema": "^3.0.3",
         "bcryptjs": "^3.0.3",
         "cors": "^2.8.6",
         "dotenv": "^17.4.2",
