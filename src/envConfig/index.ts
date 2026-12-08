@@ -16,6 +16,7 @@ export class EnvConfig {
     accessTokenTtl: string = "15m";
     refreshTokenTtl: string = "7d";
     resetTokenTtl: string = "15m";
+    totpEncryptionKey: string = "";
 
     load(): void {
         // dotenv is loaded here instead of at import time so this class has no side effects.
@@ -35,6 +36,7 @@ export class EnvConfig {
         this.jwtExpiresIn = EnvConfig.readString("JWT_EXPIRES_IN", this.accessTokenTtl);
         this.refreshTokenTtl = EnvConfig.readString("REFRESH_TOKEN_TTL", "7d");
         this.resetTokenTtl = EnvConfig.readString("RESET_TOKEN_TTL", "15m");
+        this.totpEncryptionKey = EnvConfig.readString("TOTP_ENCRYPTION_KEY", "");
     }
 
     private static readBoolean(name: string, fallback: boolean): boolean {

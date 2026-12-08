@@ -49,3 +49,15 @@ export interface TokenIssuer {
 export interface PasswordResetSender {
     send(email: string, token: string): Promise<void>;
 }
+
+export interface SecretCipher {
+    encrypt(plain: string): string;
+    decrypt(ciphertext: string): string;
+}
+
+export interface TotpProvider {
+    generateSecret(): string;
+    buildUri(email: string, secret: string): string;
+    verify(token: string, secret: string): boolean;
+    buildQrDataUrl(uri: string): Promise<string>;
+}
