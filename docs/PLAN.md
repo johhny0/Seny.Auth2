@@ -132,7 +132,7 @@ The ID is the **dependency order**, not a single file queue. Tasks in the same p
 
 - [x] **T2.1** `registerUser`, `loginUser`: validate, hash/compare, issue access + refresh token pair. *(depends: T1.1, T1.2, T1.3; parallel: T2.2, T2.3)*
 - [x] **T2.2** `refreshAccessToken`, `logout`: rotate token, detect reuse and revoke the family, revoke on logout. *(depends: T1.1, T1.2, T1.3; parallel: T2.1, T2.3)*
-- [ ] **T2.3** `requestPasswordReset`, `resetPassword`: hashed single-use token with expiry, new hash, revoke all refresh sessions. *(depends: T1.1, T1.2, T1.3; parallel: T2.1, T2.2)*
+- [x] **T2.3** `requestPasswordReset`, `resetPassword`: hashed single-use token with expiry, new hash, revoke all refresh sessions. *(depends: T1.1, T1.2, T1.3; parallel: T2.1, T2.2)*
 
 ### Phase 3 — Wiring
 
