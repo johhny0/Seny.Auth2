@@ -137,7 +137,7 @@ The ID is the **dependency order**, not a single file queue. Tasks in the same p
 ### Phase 3 — Wiring
 
 - [x] **T3.1** `authController` + routes for register, login, refresh, logout, password-reset request/confirm, `me`; translate existing route messages to English. *(depends: T2.1, T2.2, T2.3, T1.3; parallel: T3.2)*
-- [ ] **T3.2** Compose: add `postgres` service with volume and healthcheck; wire env vars. *(depends: T1.1; parallel: T3.1)*
+- [x] **T3.2** Compose: add `postgres` service with volume and healthcheck; wire env vars. *(depends: T1.1; parallel: T3.1)*
 - [ ] **T3.3** `index.ts` composition root: instantiate adapters, inject into use cases, mount router, error handler, rate limiters. *(depends: T3.1; parallel: none)*
 
 ### Phase 4 — Verification (three parallel lanes)
