@@ -5,6 +5,7 @@ import { TokenIssuer } from "../../domain/ports";
 const ISSUER = "seny.auth";
 const ACCESS_AUDIENCE = "seny.access";
 const RESET_AUDIENCE = "seny.password-reset";
+const MFA_AUDIENCE = "seny.mfa";
 
 export class JwtTokenIssuer implements TokenIssuer {
 
@@ -12,6 +13,7 @@ export class JwtTokenIssuer implements TokenIssuer {
         private readonly secret: string,
         private readonly accessTokenTtl: string,
         private readonly resetTokenTtl: string,
+        private readonly mfaTokenTtl: string = "5m",
     ) {
         if (!secret) throw new Error("JWT secret must not be empty");
     }
@@ -30,6 +32,14 @@ export class JwtTokenIssuer implements TokenIssuer {
 
     verifyPasswordResetToken(token: string): { userId: string } {
         return this.verify(token, RESET_AUDIENCE);
+    }
+
+    signMfaToken(userId: string): string {
+        return this.sign(userId, this.mfaTokenTtl, MFA_AUDIENCE);
+    }
+
+    verifyMfaToken(token: string): { userId: string } {
+        return this.verify(token, MFA_AUDIENCE);
     }
 
     private sign(userId: string, ttl: string, audience: string): string {

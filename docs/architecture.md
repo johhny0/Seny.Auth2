@@ -36,7 +36,9 @@ src/
     requestPasswordReset.ts
     resetPassword.ts
     tokenPair.ts         shared access + refresh token issuance
-    (setup2fa.ts, enable2fa.ts, loginWith2fa.ts — Phase 5, not present)
+    setup2fa.ts
+    enable2fa.ts
+    loginWith2fa.ts
   infrastructure/
     db/client.ts
     db/schema.ts
@@ -46,7 +48,8 @@ src/
     security/tokenIssuer.ts          jsonwebtoken (access + reset signing)
     security/opaqueToken.ts          random token + SHA-256 hashing
     security/passwordResetSender.ts  dev logging adapter [ponytail: replace with email in prod]
-    (secretCipher.ts, totpProvider.ts — Phase 5, not present)
+    security/secretCipher.ts         AES-256-GCM for TOTP secrets
+    security/totpProvider.ts         otplib + qrcode
   api/
     controllers/authController.ts
     middlewares/authenticate.ts
@@ -80,8 +83,8 @@ docker-compose.yml        app + PostgreSQL service with healthcheck
 - **Refresh tokens:** opaque random tokens stored only as SHA-256 hashes. Each use rotates the token within its family; reuse of a rotated token revokes the whole family with `401 INVALID_REFRESH_TOKEN`. Logout revokes only the presented token and is idempotent.
 - **Password reset:** one-time signed token stored as a hash with a short expiry, delivered through `PasswordResetSender`. Request always returns `202`; confirm returns `400 INVALID_RESET_TOKEN` on bad input and revokes every refresh session on success.
 - **Validation:** `express-validator` chains at the boundary; failures return `400 VALIDATION_ERROR` with field details. Malformed JSON returns `400 INVALID_JSON`. Emails are normalized; passwords must be 8–72 characters.
-- **Rate limiting:** `express-rate-limit` allows 100 requests per 15 minutes per IP on login, refresh and both password-reset endpoints; excess returns `429 RATE_LIMITED`.
-- **2FA:** TOTP with `otplib`, QR setup payload via `qrcode`, and AES-256-GCM encrypted secrets — all deferred to Phase 5. No 2FA schema, dependency, route or test work happens before that phase.
+- **Rate limiting:** `express-rate-limit` allows 100 requests per 15 minutes per IP on login, refresh, both password-reset endpoints and all three 2FA endpoints; excess returns `429 RATE_LIMITED`.
+- **2FA:** TOTP with `otplib`, QR setup payload via `qrcode`, and AES-256-GCM encrypted secrets. Setup stores an encrypted pending secret; enable verifies a code before flipping `twoFactorEnabled`; login returns a short-lived `mfaToken` challenge instead of a token pair, exchanged at `/auth/2fa/login`. Secrets are never returned after setup.
 - **Recovery codes:** not implemented. This is an explicit open item to review after all planned tasks are complete (after T5.5), not a silently dropped feature.
 - **Secrets:** never logged and never returned in error responses. In development `PasswordResetSender` logs the reset token; an email adapter must replace it before production.
 

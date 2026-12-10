@@ -1,6 +1,6 @@
 # Seny.Auth
 
-Authentication microservice for the Seny platform. It provides email/password registration and login, short-lived JWT access tokens, rotating opaque refresh tokens with family revocation on reuse, password reset, and a protected current-user endpoint. TOTP two-factor authentication is planned for the final phase (Phase 5); recovery codes are deferred and are an explicit open item for review after all planned tasks.
+Authentication microservice for the Seny platform. It provides email/password registration and login, short-lived JWT access tokens, rotating opaque refresh tokens with family revocation on reuse, password reset, TOTP two-factor authentication, and a protected current-user endpoint. 2FA recovery codes are deferred and are an explicit open item for review after all planned tasks.
 
 ## Stack
 
@@ -8,7 +8,8 @@ Authentication microservice for the Seny platform. It provides email/password re
 - Express 5
 - PostgreSQL with Drizzle ORM (`postgres` driver, `drizzle-kit` migrations)
 - `bcryptjs` for password hashing, `jsonwebtoken` for signed access tokens
-- `express-validator` for boundary validation, `express-rate-limit` for login/refresh/password-reset throttling
+- `express-validator` for boundary validation, `express-rate-limit` for login/refresh/password-reset/2FA throttling
+- `otplib` and `qrcode` for TOTP, AES-256-GCM (`node:crypto`) for secrets at rest
 - `vitest` and `supertest` for tests (in-memory repositories; no live database needed for the suite)
 
 ## Prerequisites
@@ -85,7 +86,7 @@ All variables below are listed in `.env.example`:
 | `ACCESS_TOKEN_TTL` | `15m` | Access token lifetime |
 | `REFRESH_TOKEN_TTL` | `7d` | Refresh token lifetime |
 | `RESET_TOKEN_TTL` | `15m` | Password reset token lifetime |
-| `TOTP_ENCRYPTION_KEY` | empty | 32-byte hex/base64 key for TOTP secrets; needed from Phase 5 (planned) |
+| `TOTP_ENCRYPTION_KEY` | empty | 32-byte hex/base64 key for TOTP secrets; required to start the service |
 | `API_USE_HELMET` | `true` | Enable Helmet security headers (`"true"` only) |
 | `API_USE_MORGAN` | `true` | Enable Morgan request logging (`"true"` only) |
 | `API_USE_CORS` | `true` | Enable CORS (`"true"` only) |
@@ -110,6 +111,6 @@ The service uses ports and adapters: the domain owns entities and port interface
 
 ## Roadmap notes
 
-- TOTP 2FA (`/auth/2fa/setup`, `/auth/2fa/enable`, `/auth/2fa/login`) is planned for Phase 5, together with a login challenge response (`requiresTwoFactor`, `mfaToken`).
+- TOTP 2FA (`/auth/2fa/setup`, `/auth/2fa/enable`, `/auth/2fa/login`) is implemented, together with a login challenge response (`requiresTwoFactor`, `mfaToken`).
 - 2FA recovery codes are deferred; they remain an explicit open item for review after all planned tasks are complete (after T5.5).
 - The development `PasswordResetSender` logs the reset token; an email adapter must replace it before production.

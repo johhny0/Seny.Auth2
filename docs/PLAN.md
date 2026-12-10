@@ -150,9 +150,9 @@ The ID is the **dependency order**, not a single file queue. Tasks in the same p
 
 - [x] **T5.1** Migration: add `twoFactorEnabled` and encrypted `twoFactorSecret` to `users`. *(depends: T4.2; parallel: T5.2)*
 - [x] **T5.2** Install `otplib`, `qrcode`, `@types/qrcode`; add `SecretCipher` (AES-256-GCM) and `TotpProvider` ports/adapters; add `TOTP_ENCRYPTION_KEY` to config. *(depends: T4.2; parallel: T5.1)*
-- [ ] **T5.3** Use cases `setup2fa`, `enable2fa`, `loginWith2fa`; patch `loginUser` to return the MFA challenge when 2FA is enabled. *(depends: T5.1, T5.2; parallel: none)*
-- [ ] **T5.4** Routes/controllers: `/auth/2fa/setup`, `/auth/2fa/enable`, `/auth/2fa/login`; update login response contract. *(depends: T5.3; parallel: none)*
-- [ ] **T5.5** 2FA unit + integration tests; update English docs and OpenAPI. *(depends: T5.4; parallel: none)*
+- [x] **T5.3** Use cases `setup2fa`, `enable2fa`, `loginWith2fa`; patch `loginUser` to return the MFA challenge when 2FA is enabled. *(depends: T5.1, T5.2; parallel: none)*
+- [x] **T5.4** Routes/controllers: `/auth/2fa/setup`, `/auth/2fa/enable`, `/auth/2fa/login`; update login response contract. *(depends: T5.3; parallel: none)*
+- [x] **T5.5** 2FA unit + integration tests; update English docs and OpenAPI. *(depends: T5.4; parallel: none)*
 
 ## Parallel lanes at a glance
 

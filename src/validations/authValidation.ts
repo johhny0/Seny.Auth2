@@ -29,6 +29,15 @@ export const passwordResetConfirmValidation: ValidationChain[] = [
     passwordRule("newPassword"),
 ];
 
+const codeRule = body("code")
+    .isString()
+    .trim()
+    .matches(/^\d{6}$/)
+    .withMessage("A 6-digit TOTP code is required");
+
+export const enable2faValidation: ValidationChain[] = [codeRule];
+export const loginWith2faValidation: ValidationChain[] = [tokenRule("mfaToken"), codeRule];
+
 export function validate(req: Request, _res: Response, next: NextFunction): void {
     const result = validationResult(req);
     if (result.isEmpty()) {

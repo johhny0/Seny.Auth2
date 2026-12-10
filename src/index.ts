@@ -10,14 +10,19 @@ import { RefreshTokenRepositoryImpl } from "./infrastructure/repositories/refres
 import { UserRepositoryImpl } from "./infrastructure/repositories/userRepository";
 import { BcryptPasswordHasher } from "./infrastructure/security/passwordHasher";
 import { ConsolePasswordResetSender } from "./infrastructure/security/passwordResetSender";
+import { AesGcmSecretCipher } from "./infrastructure/security/secretCipher";
 import { JwtTokenIssuer } from "./infrastructure/security/tokenIssuer";
+import { OtplibTotpProvider } from "./infrastructure/security/totpProvider";
 import routes from "./routes";
+import { Enable2fa } from "./services/enable2fa";
 import { LoginUser } from "./services/loginUser";
+import { LoginWith2fa } from "./services/loginWith2fa";
 import { Logout } from "./services/logout";
 import { RefreshAccessToken } from "./services/refreshAccessToken";
 import { RegisterUser } from "./services/registerUser";
 import { RequestPasswordReset } from "./services/requestPasswordReset";
 import { ResetPassword } from "./services/resetPassword";
+import { Setup2fa } from "./services/setup2fa";
 import { TokenPairIssuer } from "./services/tokenPair";
 import { setupSwagger } from "./swagger";
 
@@ -29,14 +34,19 @@ export function createApp(config: EnvConfig): Express {
     const tokens = new JwtTokenIssuer(config.jwtSecret, config.jwtExpiresIn, config.resetTokenTtl);
     const sender = new ConsolePasswordResetSender();
     const tokenPairs = new TokenPairIssuer(tokens, refreshTokens);
+    const totp = new OtplibTotpProvider();
+    const cipher = new AesGcmSecretCipher(config.totpEncryptionKey);
 
     const controller = new AuthController(
         new RegisterUser(users, hasher),
-        new LoginUser(users, hasher, tokenPairs, ttlToMs(config.refreshTokenTtl)),
+        new LoginUser(users, hasher, tokenPairs, ttlToMs(config.refreshTokenTtl), tokens),
         new RefreshAccessToken(refreshTokens, users, tokenPairs, ttlToMs(config.refreshTokenTtl)),
         new Logout(refreshTokens),
         new RequestPasswordReset(users, tokens, sender, ttlToMs(config.resetTokenTtl)),
         new ResetPassword(users, hasher, tokens, refreshTokens),
+        new Setup2fa(users, totp, cipher),
+        new Enable2fa(users, totp, cipher),
+        new LoginWith2fa(users, totp, cipher, tokens, tokenPairs, ttlToMs(config.refreshTokenTtl)),
     );
 
     const app = new ExpressService(config).configure();

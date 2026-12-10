@@ -44,6 +44,8 @@ export interface TokenIssuer {
     verifyAccessToken(token: string): { userId: string };
     signPasswordResetToken(userId: string): string;
     verifyPasswordResetToken(token: string): { userId: string };
+    signMfaToken(userId: string): string;
+    verifyMfaToken(token: string): { userId: string };
 }
 
 export interface PasswordResetSender {

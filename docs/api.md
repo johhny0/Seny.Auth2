@@ -1,6 +1,6 @@
 # API reference
 
-Base URL: `http://localhost:3002` (`API_PORT`). Request and response bodies are JSON unless a response is explicitly described as empty. This document describes the **implemented** core API; `docs/PLAN.md` tracks task status. The machine-readable contract is `src/swagger/swagger.json`, browsable at `/docs` (raw JSON at `/swagger`).
+Base URL: `http://localhost:3002` (`API_PORT`). Request and response bodies are JSON unless a response is explicitly described as empty. This document describes the **implemented** API, including TOTP 2FA; `docs/PLAN.md` tracks task status. The machine-readable contract is `src/swagger/swagger.json`, browsable at `/docs` (raw JSON at `/swagger`).
 
 ## Authentication
 
@@ -8,7 +8,7 @@ Base URL: `http://localhost:3002` (`API_PORT`). Request and response bodies are 
 
 ## Rate limiting
 
-`POST /auth/login`, `POST /auth/refresh`, `POST /auth/password-reset/request` and `POST /auth/password-reset/confirm` are limited to **100 requests per 15 minutes per client IP**. Exceeding the limit returns `429 RATE_LIMITED` with the standard error envelope. Registration, logout and `/auth/me` are not rate-limited. Phase 5 2FA endpoints will use the same limiter.
+`POST /auth/login`, `POST /auth/refresh`, `POST /auth/password-reset/request`, `POST /auth/password-reset/confirm` and all three `/auth/2fa/*` endpoints are limited to **100 requests per 15 minutes per client IP**. Exceeding the limit returns `429 RATE_LIMITED` with the standard error envelope. Registration, logout and `/auth/me` are not rate-limited.
 
 ## Validation rules
 
@@ -16,7 +16,8 @@ Applied by `express-validator` at the HTTP boundary, before any use case runs:
 
 - `email`: trimmed, valid email format, normalized (lowercased) — register, login and password-reset request.
 - `password` / `newPassword`: string of **8–72 characters** — register, login and password-reset confirm.
-- `refreshToken` / `token`: non-empty trimmed strings — refresh, logout and password-reset confirm.
+- `refreshToken` / `token` / `mfaToken`: non-empty trimmed strings — refresh, logout, password-reset confirm and 2FA login.
+- `code`: string of exactly **6 digits** — 2FA enable and login.
 
 Invalid input returns `400 VALIDATION_ERROR`; `details` holds the raw `express-validator` field entries (for example `{ type, value, msg, path, location }`). A syntactically malformed JSON body returns `400 INVALID_JSON` before validation runs.
 
@@ -40,8 +41,11 @@ Errors never leak internals. Every handled error uses this shape:
 | 400 | `VALIDATION_ERROR` | Request body fails a validation rule |
 | 400 | `INVALID_JSON` | Malformed JSON body |
 | 400 | `INVALID_RESET_TOKEN` | Reset token invalid, expired or already used |
+| 400 | `TOTP_NOT_CONFIGURED` | No pending 2FA secret for the authenticated user |
 | 401 | `INVALID_CREDENTIALS` | Unknown email or wrong password (same response for both) |
 | 401 | `INVALID_REFRESH_TOKEN` | Refresh token unknown, expired, revoked or reused |
+| 401 | `INVALID_MFA_TOKEN` | 2FA challenge token invalid or expired |
+| 401 | `INVALID_TOTP_CODE` | Invalid TOTP code |
 | 401 | `UNAUTHORIZED` | Missing, malformed or expired access token |
 | 409 | `EMAIL_IN_USE` | Email is already registered |
 | 429 | `RATE_LIMITED` | Rate limit exceeded on a login/refresh/password-reset endpoint |
@@ -75,7 +79,7 @@ Create an account. The email is normalized to lowercase; the password is hashed 
 
 ## POST /auth/login
 
-Exchange credentials for a token pair. Rate-limited.
+Exchange credentials for a token pair, or issue a 2FA challenge when the account has 2FA enabled. Rate-limited.
 
 **Request body**
 
@@ -83,11 +87,19 @@ Exchange credentials for a token pair. Rate-limited.
 { "email": "user@example.com", "password": "correct horse battery staple" }
 ```
 
-**Success — 200**
+**Success — 200 (without 2FA)**
 
 ```json
 { "accessToken": "<jwt>", "refreshToken": "<opaque token>" }
 ```
+
+**Success — 200 (with 2FA enabled)**
+
+```json
+{ "requiresTwoFactor": true, "mfaToken": "<short-lived token>" }
+```
+
+No refresh token is issued for a challenge; complete it with `POST /auth/2fa/login`.
 
 **Errors**
 
@@ -97,8 +109,6 @@ Exchange credentials for a token pair. Rate-limited.
 | 401 | `INVALID_CREDENTIALS` | Unknown email or wrong password (identical response) |
 | 429 | `RATE_LIMITED` | More than 100 requests in 15 minutes |
 | 500 | `INTERNAL_ERROR` | Unexpected failure |
-
-**Phase 5 (planned):** for an account with 2FA enabled, login returns `200 { "requiresTwoFactor": true, "mfaToken": "<short-lived token>" }` instead of the token pair, to be completed via `POST /auth/2fa/login`.
 
 ## POST /auth/refresh
 
@@ -207,14 +217,74 @@ No password hash, reset-token hash or other secret is returned.
 | 401 | `UNAUTHORIZED` | Missing, malformed or expired access token, or unknown user |
 | 500 | `INTERNAL_ERROR` | Unexpected failure |
 
-## Planned for Phase 5 (2FA)
+## POST /auth/2fa/setup
 
-These endpoints are **not implemented yet**; they are documented only as the planned contract:
+Generate a pending TOTP secret for the authenticated user. Requires a bearer access token. The secret is encrypted at rest (AES-256-GCM with `TOTP_ENCRYPTION_KEY`) and returned only inside the `otpauthUri` and its QR image; 2FA stays disabled until `/auth/2fa/enable` succeeds. Calling setup again replaces the pending secret. Rate-limited.
 
-| Method | Path | Body | Result |
-|---|---|---|---|
-| POST | `/auth/2fa/setup` | authenticated | TOTP secret and QR payload, shown once |
-| POST | `/auth/2fa/enable` | `{ code }` | Enables 2FA after a valid TOTP code |
-| POST | `/auth/2fa/login` | `{ mfaToken, code }` | Token pair when the MFA challenge succeeds |
+**Success — 200**
 
-TOTP secrets will be encrypted at rest. The 2FA endpoints will share the 100 requests / 15 minutes limiter. Recovery codes are deferred: they remain an explicit open item for review after all planned tasks are complete (after T5.5).
+```json
+{
+  "otpauthUri": "otpauth://totp/Seny%20Auth:user%40example.com?secret=<base32>&issuer=Seny%20Auth",
+  "qrDataUrl": "data:image/png;base64,<png>"
+}
+```
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 401 | `UNAUTHORIZED` | Missing, malformed or expired access token, or unknown user |
+| 429 | `RATE_LIMITED` | More than 100 requests in 15 minutes |
+| 500 | `INTERNAL_ERROR` | Unexpected failure |
+
+## POST /auth/2fa/enable
+
+Confirm the pending secret with a valid 6-digit TOTP code and enable 2FA. Requires a bearer access token. Rate-limited.
+
+**Request body**
+
+```json
+{ "code": "123456" }
+```
+
+**Success — 200**, empty body.
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 400 | `VALIDATION_ERROR`, `INVALID_JSON` | Invalid code or malformed JSON |
+| 400 | `TOTP_NOT_CONFIGURED` | No pending setup for the authenticated user |
+| 401 | `UNAUTHORIZED` | Missing, malformed or expired access token |
+| 401 | `INVALID_TOTP_CODE` | Wrong or expired code |
+| 429 | `RATE_LIMITED` | More than 100 requests in 15 minutes |
+| 500 | `INTERNAL_ERROR` | Unexpected failure |
+
+## POST /auth/2fa/login
+
+Complete the challenge returned by `POST /auth/login` for a 2FA-enabled account. Rate-limited.
+
+**Request body**
+
+```json
+{ "mfaToken": "<short-lived challenge token>", "code": "123456" }
+```
+
+**Success — 200**
+
+```json
+{ "accessToken": "<jwt>", "refreshToken": "<opaque token>" }
+```
+
+**Errors**
+
+| Status | Code | When |
+|---|---|---|
+| 400 | `VALIDATION_ERROR`, `INVALID_JSON` | Invalid fields or malformed JSON |
+| 401 | `INVALID_MFA_TOKEN` | Challenge token invalid, expired, or account no longer has 2FA enabled |
+| 401 | `INVALID_TOTP_CODE` | Wrong or expired code |
+| 429 | `RATE_LIMITED` | More than 100 requests in 15 minutes |
+| 500 | `INTERNAL_ERROR` | Unexpected failure |
+
+Recovery codes are deferred: they remain an explicit open item for review after all planned tasks are complete (after T5.5).

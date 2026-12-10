@@ -1,18 +1,23 @@
 import { NextFunction, Request, RequestHandler, Response } from "express";
 import {
+    Enable2faRequest,
     LoginRequest,
+    LoginWith2faRequest,
     LogoutRequest,
     PasswordResetConfirmRequest,
     PasswordResetRequestRequest,
     RefreshRequest,
     RegisterRequest,
 } from "../dtos/authDto";
+import { Enable2fa } from "../../services/enable2fa";
 import { LoginUser } from "../../services/loginUser";
+import { LoginWith2fa } from "../../services/loginWith2fa";
 import { Logout } from "../../services/logout";
 import { RefreshAccessToken } from "../../services/refreshAccessToken";
 import { RegisterUser } from "../../services/registerUser";
 import { RequestPasswordReset } from "../../services/requestPasswordReset";
 import { ResetPassword } from "../../services/resetPassword";
+import { Setup2fa } from "../../services/setup2fa";
 
 export class AuthController {
 
@@ -23,6 +28,9 @@ export class AuthController {
         private readonly logoutUseCase: Logout,
         private readonly requestPasswordResetUseCase: RequestPasswordReset,
         private readonly resetPassword: ResetPassword,
+        private readonly setup2faUseCase: Setup2fa,
+        private readonly enable2faUseCase: Enable2fa,
+        private readonly loginWith2faUseCase: LoginWith2fa,
     ) { }
 
     readonly register = this.route(
@@ -60,6 +68,25 @@ export class AuthController {
 
     readonly me = this.route(
         async (req) => ({ id: req.user!.id, email: req.user!.email }),
+        200,
+    );
+
+    readonly setup2fa = this.route(
+        (req) => this.setup2faUseCase.execute(req.user!.id),
+        200,
+    );
+
+    readonly enable2fa = this.route(
+        (req) => this.enable2faUseCase.execute(req.user!.id, (req.body as Enable2faRequest).code),
+        200,
+        false,
+    );
+
+    readonly loginWith2fa = this.route(
+        (req) => {
+            const { mfaToken, code } = req.body as LoginWith2faRequest;
+            return this.loginWith2faUseCase.execute(mfaToken, code);
+        },
         200,
     );
 

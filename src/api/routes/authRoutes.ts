@@ -1,7 +1,9 @@
 import { Router } from "express";
 import { TokenIssuer, UserRepository } from "../../domain/ports";
 import {
+    enable2faValidation,
     loginValidation,
+    loginWith2faValidation,
     logoutValidation,
     passwordResetConfirmValidation,
     passwordResetRequestValidation,
@@ -28,6 +30,9 @@ export function createAuthRouter(
     router.post("/password-reset/request", authRateLimiter, passwordResetRequestValidation, validate, controller.requestPasswordReset);
     router.post("/password-reset/confirm", authRateLimiter, passwordResetConfirmValidation, validate, controller.resetPasswordConfirm);
     router.get("/me", authenticate(tokens, users), controller.me);
+    router.post("/2fa/setup", authRateLimiter, authenticate(tokens, users), controller.setup2fa);
+    router.post("/2fa/enable", authRateLimiter, authenticate(tokens, users), enable2faValidation, validate, controller.enable2fa);
+    router.post("/2fa/login", authRateLimiter, loginWith2faValidation, validate, controller.loginWith2fa);
 
     return router;
 }

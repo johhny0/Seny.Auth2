@@ -2,7 +2,7 @@
     "openapi": "3.0.3",
     "info": {
         "title": "Seny.Auth API",
-        "description": "Authentication microservice for the Seny platform: email/password registration and login, short-lived JWT access tokens, rotating opaque refresh tokens with family revocation on reuse, password reset, and current-user lookup. Protected routes use Authorization: Bearer <accessToken>. Login, refresh and both password-reset endpoints are limited to 100 requests per 15 minutes per client IP. TOTP two-factor authentication (POST /auth/2fa/setup, /auth/2fa/enable, /auth/2fa/login) is planned for Phase 5 and is not implemented yet; recovery codes are deferred. All errors use the { error: { code, message, details? } } envelope.",
+        "description": "Authentication microservice for the Seny platform: email/password registration and login, short-lived JWT access tokens, rotating opaque refresh tokens with family revocation on reuse, password reset, TOTP two-factor authentication, and current-user lookup. Protected routes use Authorization: Bearer <accessToken>. Login, refresh, both password-reset endpoints and all three /auth/2fa/* endpoints are limited to 100 requests per 15 minutes per client IP. TOTP 2FA secrets are encrypted at rest and never returned after setup; recovery codes are deferred. All errors use the { error: { code, message, details? } } envelope.",
         "version": "1.0.0"
     },
     "servers": [
@@ -14,7 +14,7 @@
     "tags": [
         {
             "name": "Auth",
-            "description": "Registration, login, token rotation, logout, password reset and current-user lookup. Phase 5 2FA endpoints are planned, not implemented."
+            "description": "Registration, login, token rotation, logout, password reset, TOTP 2FA and current-user lookup."
         }
     ],
     "paths": {
@@ -51,7 +51,7 @@
             "post": {
                 "tags": ["Auth"],
                 "summary": "Log in with email and password",
-                "description": "Returns a JWT access token and an opaque refresh token. Unknown emails and wrong passwords both return 401 INVALID_CREDENTIALS. Rate-limited to 100 requests per 15 minutes. Planned for Phase 5: an account with 2FA enabled returns { requiresTwoFactor, mfaToken } instead of the token pair, followed by POST /auth/2fa/login.",
+                "description": "Returns a JWT access token and an opaque refresh token. An account with 2FA enabled instead returns a short-lived { requiresTwoFactor, mfaToken } challenge, completed via POST /auth/2fa/login; no refresh token is issued for a challenge. Unknown emails and wrong passwords both return 401 INVALID_CREDENTIALS. Rate-limited to 100 requests per 15 minutes.",
                 "operationId": "loginUser",
                 "requestBody": {
                     "required": true,
@@ -63,10 +63,15 @@
                 },
                 "responses": {
                     "200": {
-                        "description": "Token pair (the 2FA challenge described above is planned for Phase 5)",
+                        "description": "Token pair, or a 2FA challenge for enabled accounts",
                         "content": {
                             "application/json": {
-                                "schema": { "$ref": "#/components/schemas/TokenPair" }
+                                "schema": {
+                                    "oneOf": [
+                                        { "$ref": "#/components/schemas/TokenPair" },
+                                        { "$ref": "#/components/schemas/MfaChallenge" }
+                                    ]
+                                }
                             }
                         }
                     },
@@ -192,6 +197,103 @@
                     "500": { "$ref": "#/components/responses/InternalError" }
                 }
             }
+        },
+        "/auth/2fa/setup": {
+            "post": {
+                "tags": ["Auth"],
+                "summary": "Set up TOTP 2FA",
+                "description": "Requires Authorization: Bearer <accessToken>. Generates a pending TOTP secret, stores it encrypted with AES-256-GCM and returns the authenticator URI and QR data URL. The secret is returned only in this response and 2FA stays disabled until POST /auth/2fa/enable succeeds. Rate-limited to 100 requests per 15 minutes.",
+                "operationId": "setup2fa",
+                "security": [{ "bearerAuth": [] }],
+                "responses": {
+                    "200": {
+                        "description": "Pending setup data",
+                        "content": {
+                            "application/json": {
+                                "schema": { "$ref": "#/components/schemas/Setup2faResponse" }
+                            }
+                        }
+                    },
+                    "401": { "$ref": "#/components/responses/Unauthorized" },
+                    "429": { "$ref": "#/components/responses/RateLimited" },
+                    "500": { "$ref": "#/components/responses/InternalError" }
+                }
+            }
+        },
+        "/auth/2fa/enable": {
+            "post": {
+                "tags": ["Auth"],
+                "summary": "Enable TOTP 2FA",
+                "description": "Requires Authorization: Bearer <accessToken>. Verifies a 6-digit code against the pending secret and enables 2FA. Rate-limited to 100 requests per 15 minutes.",
+                "operationId": "enable2fa",
+                "security": [{ "bearerAuth": [] }],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": { "$ref": "#/components/schemas/Enable2faRequest" }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": { "description": "2FA enabled; empty body" },
+                    "400": {
+                        "description": "VALIDATION_ERROR, INVALID_JSON or TOTP_NOT_CONFIGURED",
+                        "content": {
+                            "application/json": {
+                                "schema": { "$ref": "#/components/schemas/Error" }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "UNAUTHORIZED or INVALID_TOTP_CODE",
+                        "content": {
+                            "application/json": {
+                                "schema": { "$ref": "#/components/schemas/Error" }
+                            }
+                        }
+                    },
+                    "429": { "$ref": "#/components/responses/RateLimited" },
+                    "500": { "$ref": "#/components/responses/InternalError" }
+                }
+            }
+        },
+        "/auth/2fa/login": {
+            "post": {
+                "tags": ["Auth"],
+                "summary": "Complete a 2FA login challenge",
+                "description": "Exchanges the mfaToken returned by POST /auth/login together with a 6-digit TOTP code for a token pair. Rate-limited to 100 requests per 15 minutes.",
+                "operationId": "loginWith2fa",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": { "$ref": "#/components/schemas/MfaLoginRequest" }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Token pair",
+                        "content": {
+                            "application/json": {
+                                "schema": { "$ref": "#/components/schemas/TokenPair" }
+                            }
+                        }
+                    },
+                    "400": { "$ref": "#/components/responses/BadRequest" },
+                    "401": {
+                        "description": "INVALID_MFA_TOKEN or INVALID_TOTP_CODE",
+                        "content": {
+                            "application/json": {
+                                "schema": { "$ref": "#/components/schemas/Error" }
+                            }
+                        }
+                    },
+                    "429": { "$ref": "#/components/responses/RateLimited" },
+                    "500": { "$ref": "#/components/responses/InternalError" }
+                }
+            }
         }
     },
     "components": {
@@ -200,7 +302,7 @@
                 "type": "http",
                 "scheme": "bearer",
                 "bearerFormat": "JWT",
-                "description": "Send as Authorization: Bearer <accessToken>; currently used by GET /auth/me."
+                "description": "Send as Authorization: Bearer <accessToken>; used by GET /auth/me and the 2FA setup/enable endpoints."
             }
         },
         "responses": {
@@ -331,6 +433,37 @@
                     "refreshToken": { "type": "string", "description": "Opaque refresh token" }
                 }
             },
+            "MfaChallenge": {
+                "type": "object",
+                "required": ["requiresTwoFactor", "mfaToken"],
+                "properties": {
+                    "requiresTwoFactor": { "type": "boolean", "enum": [true] },
+                    "mfaToken": { "type": "string", "description": "Short-lived token to exchange with POST /auth/2fa/login" }
+                }
+            },
+            "Setup2faResponse": {
+                "type": "object",
+                "required": ["otpauthUri", "qrDataUrl"],
+                "properties": {
+                    "otpauthUri": { "type": "string", "description": "otpauth:// URI containing the pending secret; shown once" },
+                    "qrDataUrl": { "type": "string", "description": "PNG data URL of the otpauth URI" }
+                }
+            },
+            "Enable2faRequest": {
+                "type": "object",
+                "required": ["code"],
+                "properties": {
+                    "code": { "type": "string", "pattern": "^\\d{6}$", "description": "6-digit TOTP code from the authenticator app" }
+                }
+            },
+            "MfaLoginRequest": {
+                "type": "object",
+                "required": ["mfaToken", "code"],
+                "properties": {
+                    "mfaToken": { "type": "string", "minLength": 1, "description": "Challenge token returned by POST /auth/login" },
+                    "code": { "type": "string", "pattern": "^\\d{6}$", "description": "6-digit TOTP code from the authenticator app" }
+                }
+            },
             "RegisteredUser": {
                 "type": "object",
                 "required": ["id", "email"],
@@ -365,6 +498,9 @@
                                     "INVALID_REFRESH_TOKEN",
                                     "UNAUTHORIZED",
                                     "INVALID_RESET_TOKEN",
+                                    "TOTP_NOT_CONFIGURED",
+                                    "INVALID_MFA_TOKEN",
+                                    "INVALID_TOTP_CODE",
                                     "RATE_LIMITED",
                                     "INTERNAL_ERROR"
                                 ],

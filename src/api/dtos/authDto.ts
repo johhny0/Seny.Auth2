@@ -24,3 +24,12 @@ export interface PasswordResetConfirmRequest {
     token: string;
     newPassword: string;
 }
+
+export interface Enable2faRequest {
+    code: string;
+}
+
+export interface LoginWith2faRequest {
+    mfaToken: string;
+    code: string;
+}
