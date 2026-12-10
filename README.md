@@ -71,6 +71,59 @@ Authentication microservice for the Seny platform. It provides email/password re
 
    Integration tests use in-memory repositories through `supertest`, so no live database is required for the test suite.
 
+## API examples
+
+With the service running, call the endpoints from a shell. Replace the bracketed values with tokens returned by earlier responses. For a 2FA-enabled account, `login` returns an MFA challenge instead of a token pair; complete it with `POST /auth/2fa/login`.
+
+```bash
+BASE=http://localhost:3002/auth
+EMAIL=user@example.com
+PASSWORD='correct horse battery staple'
+ACCESS_TOKEN='<accessToken from login>'
+REFRESH_TOKEN='<refreshToken from login>'
+MFA_TOKEN='<mfaToken from login>'
+
+# Register (201)
+curl -X POST "$BASE/register" -H 'Content-Type: application/json' \
+  -d "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}"
+
+# Login (200): token pair, or { requiresTwoFactor: true, mfaToken } when 2FA is enabled
+curl -X POST "$BASE/login" -H 'Content-Type: application/json' \
+  -d "{\"email\":\"$EMAIL\",\"password\":\"$PASSWORD\"}"
+
+# Current user (200)
+curl "$BASE/me" -H "Authorization: Bearer $ACCESS_TOKEN"
+
+# Rotate a refresh token (200)
+curl -X POST "$BASE/refresh" -H 'Content-Type: application/json' \
+  -d "{\"refreshToken\":\"$REFRESH_TOKEN\"}"
+
+# Revoke a refresh token (204, empty body)
+curl -X POST "$BASE/logout" -H 'Content-Type: application/json' \
+  -d "{\"refreshToken\":\"$REFRESH_TOKEN\"}"
+
+# Request a password reset (202, empty body, identical for unknown emails)
+curl -X POST "$BASE/password-reset/request" -H 'Content-Type: application/json' \
+  -d "{\"email\":\"$EMAIL\"}"
+
+# Confirm the reset with the one-time token (200, empty body)
+curl -X POST "$BASE/password-reset/confirm" -H 'Content-Type: application/json' \
+  -d '{"token":"<one-time reset token>","newPassword":"a new strong password"}'
+
+# 2FA setup (200): returns otpauthUri and qrDataUrl, shown once
+curl -X POST "$BASE/2fa/setup" -H "Authorization: Bearer $ACCESS_TOKEN"
+
+# 2FA enable (200, empty body): use a 6-digit code from the authenticator app
+curl -X POST "$BASE/2fa/enable" -H "Authorization: Bearer $ACCESS_TOKEN" \
+  -H 'Content-Type: application/json' -d '{"code":"123456"}'
+
+# Complete the login challenge (200): new token pair
+curl -X POST "$BASE/2fa/login" -H 'Content-Type: application/json' \
+  -d "{\"mfaToken\":\"$MFA_TOKEN\",\"code\":\"123456\"}"
+```
+
+See [docs/api.md](docs/api.md) for request bodies, error codes and rate limits.
+
 ## Environment variables
 
 All variables below are listed in `.env.example`:
@@ -101,7 +154,6 @@ All variables below are listed in `.env.example`:
 | `npm start` | Run the compiled service from `dist/` |
 | `npm test` | Run the test suite once (`vitest run`) |
 | `npm run test:watch` | Run tests in watch mode |
-| `npm run lint` | Lint `src/**/*.ts` with ESLint |
 | `npm run db:generate` | Generate a migration from Drizzle schema changes |
 | `npm run db:migrate` | Apply pending migrations |
 

@@ -7,7 +7,6 @@
         "dev": "ts-node-dev --poll --respawn --transpile-only --ignore-watch node_modules ./src/index.ts",
         "test": "vitest run --passWithNoTests",
         "test:watch": "vitest",
-        "lint": "eslint src/**/*.ts",
         "start": "node ./dist/index.js",
         "build": "tsc -p .",
         "db:generate": "drizzle-kit generate",
