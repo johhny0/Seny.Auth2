@@ -156,6 +156,7 @@ All variables below are listed in `.env.example`:
 | `npm run test:watch` | Run tests in watch mode |
 | `npm run db:generate` | Generate a migration from Drizzle schema changes |
 | `npm run db:migrate` | Apply pending migrations |
+| `npm run db:seed` | Run every `*.ts` in `src/scripts/seeds/` (optional arg: another folder); admin seed uses `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` |
 
 ## Architecture
 

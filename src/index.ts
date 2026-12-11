@@ -50,7 +50,7 @@ export function createApp(config: EnvConfig): Express {
 
     const app = new ExpressService(config).configure();
     setupSwagger(app);
-    app.use("/auth", createAuthRouter(controller, twoFactorController, tokens, users));
+    app.use(createAuthRouter(controller, twoFactorController, tokens, users));
     app.use(routes);
     app.use(errorHandler);
     return app;
