@@ -9,32 +9,7 @@ services:
       - /app/node_modules
     ports:
       - 3002:3002
-    environment:
-      DATABASE_URL: postgres://postgres:postgres@postgres:5432/seny_auth
-    depends_on:
-      postgres:
-        condition: service_healthy
     command: npm run dev
-    restart: always
-    networks:
-      - seny-network-auth
-
-  postgres:
-    image: postgres:17-alpine
-    container_name: seny-auth-db
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: seny_auth
-    ports:
-      - 5432:5432
-    volumes:
-      - seny-auth-data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d seny_auth"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
     restart: always
     networks:
       - seny-network-auth
