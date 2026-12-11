@@ -13,7 +13,7 @@ api (delivery)  ->  services (use cases)  ->  domain (ports + entity)
 
 - `src/domain/` holds the `User` entity and narrow port interfaces. Token ports are split by use (`AccessTokenIssuer`, `PasswordResetTokenIssuer`, `MfaTokenIssuer`); `TokenIssuer` is their composition for adapters. Opaque tokens use `OpaqueTokenHasher` / `OpaqueTokenGenerator` so use cases never import infrastructure. No framework, database or HTTP imports.
 - `src/services/` holds use cases grouped by domain in three modules: `access.ts` (registration, login, refresh, logout, shared token pair issuance), `passwordReset.ts` and `twoFactor.ts`. Each depends only on domain ports; dependencies arrive through constructor injection.
-- `src/infrastructure/` implements the ports: Drizzle repositories, bcrypt hashing, JWT signing, `NodeOpaqueTokens`, AES-GCM cipher, TOTP provider and the password reset sender.
+- `src/infrastructure/` implements the ports: Drizzle/MySQL repositories, bcrypt hashing, JWT signing, `NodeOpaqueTokens`, AES-GCM cipher, TOTP provider and the password reset sender. MySQL has no `RETURNING`, so repositories assign UUIDs in application code and read rows back after writes.
 - `src/api/` is the delivery layer: separate `authController.ts` and `twoFactorController.ts` sharing `routeHandler.ts`, request validation, authentication, error and rate-limit middlewares, router, DTOs, `HttpError` and Express setup. It translates HTTP to use-case calls and back.
 - `src/index.ts` is the composition root. `createApp(config: EnvConfig): Express` loads the database client, instantiates adapters, injects them into the use cases and controller, mounts the `/auth` router, sets up Swagger, the root routes and the error handler. `main()` loads `EnvConfig` from the environment and starts the listener.
 
@@ -65,7 +65,7 @@ docs/
   api.md
   PLAN.md                task status tracker (not the live API contract)
 README.md
-docker-compose.yml        app + PostgreSQL service with healthcheck
+docker-compose.yml        app + MySQL service with healthcheck
 .env.example
 ```
 

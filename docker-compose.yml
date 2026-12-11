@@ -9,7 +9,34 @@ services:
       - /app/node_modules
     ports:
       - 3002:3002
+    env_file: .env
+    environment:
+      DATABASE_URL: mysql://seny:seny@mysql:3306/seny_auth
+    depends_on:
+      mysql:
+        condition: service_healthy
     command: npm run dev
+    restart: always
+    networks:
+      - seny-network-auth
+
+  mysql:
+    image: mysql:8.0
+    container_name: seny-auth-db
+    environment:
+      MYSQL_DATABASE: seny_auth
+      MYSQL_USER: seny
+      MYSQL_PASSWORD: seny
+      MYSQL_ROOT_PASSWORD: seny
+    ports:
+      - 3306:3306
+    volumes:
+      - seny-auth-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
     restart: always
     networks:
       - seny-network-auth

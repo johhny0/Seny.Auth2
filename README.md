@@ -6,7 +6,7 @@ Authentication microservice for the Seny platform. It provides email/password re
 
 - Node.js and strict TypeScript
 - Express 5
-- PostgreSQL with Drizzle ORM (`postgres` driver, `drizzle-kit` migrations)
+- MySQL 8 with Drizzle ORM (`mysql2` driver, `drizzle-kit` migrations)
 - `bcryptjs` for password hashing, `jsonwebtoken` for signed access tokens
 - `express-validator` for boundary validation, `express-rate-limit` for login/refresh/password-reset/2FA throttling
 - `otplib` and `qrcode` for TOTP, AES-256-GCM (`node:crypto`) for secrets at rest
@@ -15,8 +15,8 @@ Authentication microservice for the Seny platform. It provides email/password re
 ## Prerequisites
 
 - Node.js with npm
-- A reachable PostgreSQL instance: `docker-compose.yml` now provides a `postgres` service with a healthcheck, or supply your own database through `DATABASE_URL`
-- Docker Compose is optional; it is the easiest way to start PostgreSQL
+- A reachable MySQL 8 instance: `docker-compose.yml` provides a `mysql` service with a healthcheck, or supply your own database through `DATABASE_URL`
+- Docker Compose is optional; it is the easiest way to start MySQL
 
 ## Setup
 
@@ -34,10 +34,10 @@ Authentication microservice for the Seny platform. It provides email/password re
 
    `.env.example` documents every variable used by the service. Never commit real secrets. Only the literal value `true` enables an `API_USE_*` toggle.
 
-3. Start PostgreSQL. Either use Compose for just the database and run the API locally:
+3. Start MySQL. Either use Compose for just the database and run the API locally:
 
    ```bash
-   docker compose up -d postgres
+   docker compose up -d mysql
    ```
 
    Or start both the database and the app container (the app waits for the database healthcheck and is published on port `3002`):
@@ -46,7 +46,7 @@ Authentication microservice for the Seny platform. It provides email/password re
    docker compose up --build
    ```
 
-   When running the API locally, keep `DATABASE_URL` in `.env` pointed at `localhost:5432`; Compose injects its own `DATABASE_URL` using the `postgres` service hostname.
+   When running the API locally, keep `DATABASE_URL` in `.env` pointed at `localhost:3306`; Compose injects its own `DATABASE_URL` using the `mysql` service hostname.
 
 4. Apply migrations (generate first only when the Drizzle schema changes):
 
@@ -133,7 +133,7 @@ All variables below are listed in `.env.example`:
 | `APPLICATION_NAME` | `Auth` | Name shown in startup logs |
 | `API_HOST` | `http://localhost` | Public host used in log output |
 | `API_PORT` | `3002` | HTTP listen port |
-| `DATABASE_URL` | empty | PostgreSQL connection string used by Drizzle |
+| `DATABASE_URL` | empty | MySQL connection string used by Drizzle |
 | `JWT_SECRET` | empty | Secret used to sign access and password-reset tokens |
 | `JWT_EXPIRES_IN` | `15m` | Access token signing expiry |
 | `ACCESS_TOKEN_TTL` | `15m` | Access token lifetime |

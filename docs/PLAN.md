@@ -1,7 +1,7 @@
 # Seny.Auth — Implementation Plan
 
 **Language:** all documentation, code comments, and API descriptions in English.
-**Goal:** authentication microservice — email/password validation, JWT access tokens, refresh-token rotation, password reset, and (last) TOTP 2FA via Google Authenticator, backed by PostgreSQL through Drizzle ORM.
+**Goal:** authentication microservice — email/password validation, JWT access tokens, refresh-token rotation, password reset, and (last) TOTP 2FA via Google Authenticator, backed by MySQL through Drizzle ORM.
 
 ## Scope and decisions
 
@@ -9,7 +9,7 @@
 |---|---|
 | Runtime / HTTP | Node.js, strict TypeScript, Express 5 (existing) |
 | Validation | `express-validator` (already installed; reuse, do not add Zod) |
-| Database | PostgreSQL + `drizzle-orm` + `postgres` driver; `drizzle-kit` for migrations |
+| Database | MySQL 8 + `drizzle-orm` + `mysql2` driver; `drizzle-kit` for migrations |
 | Password hashing | `bcryptjs` (chosen over stdlib scrypt / argon2) |
 | Access token | `jsonwebtoken`, short expiry (e.g. 15 min) from env |
 | Refresh token | opaque random token, SHA-256 hash stored in DB, rotation with family revocation on reuse |
@@ -75,7 +75,7 @@ docker-compose.yml
 
 ## Dependencies to add
 
-- **Phase 0:** runtime `drizzle-orm`, `postgres`, `jsonwebtoken`, `bcryptjs`, `express-rate-limit`; dev `drizzle-kit`, `vitest`, `supertest`, `@types/jsonwebtoken`, `@types/supertest`.
+- **Phase 0:** runtime `drizzle-orm`, `mysql2`, `jsonwebtoken`, `bcryptjs`, `express-rate-limit`; dev `drizzle-kit`, `vitest`, `supertest`, `@types/jsonwebtoken`, `@types/supertest`.
 - **Phase 5 only:** `otplib`, `qrcode`, `@types/qrcode`.
 - Scripts: `db:generate`, `db:migrate`, `test`.
 
@@ -85,8 +85,8 @@ docker-compose.yml
 
 ## Database schema
 
-- `users`: `id uuid primary key default gen_random_uuid()`, `email text not null unique` (normalized to lowercase), `passwordHash text not null`, `passwordResetTokenHash text`, `passwordResetExpiresAt timestamptz`, `createdAt timestamptz`, `updatedAt timestamptz`.
-- `refresh_tokens`: `id uuid primary key`, `familyId uuid not null`, `userId uuid not null references users(id) on delete cascade`, `tokenHash text not null unique`, `expiresAt timestamptz not null`, `revokedAt timestamptz`, `replacedById uuid`, `createdAt timestamptz`. Enables rotation, reuse detection, and "log out all sessions".
+- `users`: `id varchar(36) primary key` (UUID generated in code), `email varchar(255) not null unique` (normalized to lowercase), `passwordHash text not null`, `passwordResetTokenHash varchar(255)`, `passwordResetExpiresAt timestamp`, `createdAt timestamp`, `updatedAt timestamp`.
+- `refresh_tokens`: `id varchar(36) primary key`, `familyId varchar(36) not null`, `userId varchar(36) not null references users(id) on delete cascade`, `tokenHash varchar(255) not null unique`, `expiresAt timestamp not null`, `revokedAt timestamp`, `replacedById varchar(36)`, `createdAt timestamp`. Enables rotation, reuse detection, and "log out all sessions".
 - Phase 5 adds `twoFactorEnabled boolean not null default false` and `twoFactorSecret text` (encrypted) to `users`, with a new migration.
 
 ## HTTP API
@@ -131,7 +131,7 @@ The ID is the **dependency order**, not a single file queue. Tasks in the same p
 ### Phase 3 — Wiring
 
 - [x] **T3.1** `authController` + routes for register, login, refresh, logout, password-reset request/confirm, `me`; translate existing route messages to English. *(depends: T2.1, T2.2, T2.3, T1.3; parallel: T3.2)*
-- [x] **T3.2** Compose: add `postgres` service with volume and healthcheck; wire env vars. *(depends: T1.1; parallel: T3.1)*
+- [x] **T3.2** Compose: add database service with volume and healthcheck; wire env vars (now MySQL). *(depends: T1.1; parallel: T3.1)*
 - [x] **T3.3** `index.ts` composition root: instantiate adapters, inject into use cases, mount router, error handler, rate limiters. *(depends: T3.1; parallel: none)*
 
 ### Phase 4 — Verification (three parallel lanes)

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { and, eq, isNull } from "drizzle-orm";
 import { NewRefreshToken, RefreshToken, RefreshTokenRepository } from "../../domain/ports";
 import { DbClient } from "../db/client";
@@ -20,15 +21,19 @@ export class RefreshTokenRepositoryImpl implements RefreshTokenRepository {
     constructor(private readonly db: DbClient) {}
 
     async save(token: NewRefreshToken): Promise<RefreshToken> {
-        const [row] = await this.db
-            .insert(refreshTokens)
-            .values({
-                familyId: token.familyId,
-                userId: token.userId,
-                tokenHash: token.tokenHash,
-                expiresAt: token.expiresAt,
-            })
-            .returning();
+        // MySQL has no RETURNING: assign the id and read the inserted row back.
+        const id = randomUUID();
+        await this.db.insert(refreshTokens).values({
+            id,
+            familyId: token.familyId,
+            userId: token.userId,
+            tokenHash: token.tokenHash,
+            expiresAt: token.expiresAt,
+        });
+        const [row] = await this.db.select().from(refreshTokens).where(eq(refreshTokens.id, id)).limit(1);
+        if (!row) {
+            throw new Error(`Refresh token not found after insert: ${id}`);
+        }
         return toRefreshToken(row);
     }
 

@@ -1,26 +1,26 @@
-import { boolean, index, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, index, mysqlTable, text, timestamp, varchar } from "drizzle-orm/mysql-core";
 
-export const users = pgTable("users", {
-    id: uuid("id").primaryKey().defaultRandom(),
-    email: text("email").notNull().unique(),
+export const users = mysqlTable("users", {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    email: varchar("email", { length: 255 }).notNull().unique(),
     passwordHash: text("password_hash").notNull(),
-    passwordResetTokenHash: text("password_reset_token_hash"),
-    passwordResetExpiresAt: timestamp("password_reset_expires_at", { withTimezone: true }),
+    passwordResetTokenHash: varchar("password_reset_token_hash", { length: 255 }),
+    passwordResetExpiresAt: timestamp("password_reset_expires_at"),
     twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
     twoFactorSecret: text("two_factor_secret"),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
-export const refreshTokens = pgTable("refresh_tokens", {
-    id: uuid("id").primaryKey().defaultRandom(),
-    familyId: uuid("family_id").notNull(),
-    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
-    tokenHash: text("token_hash").notNull().unique(),
-    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
-    revokedAt: timestamp("revoked_at", { withTimezone: true }),
-    replacedById: uuid("replaced_by_id"),
-    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+export const refreshTokens = mysqlTable("refresh_tokens", {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    familyId: varchar("family_id", { length: 36 }).notNull(),
+    userId: varchar("user_id", { length: 36 }).notNull().references(() => users.id, { onDelete: "cascade" }),
+    tokenHash: varchar("token_hash", { length: 255 }).notNull().unique(),
+    expiresAt: timestamp("expires_at").notNull(),
+    revokedAt: timestamp("revoked_at"),
+    replacedById: varchar("replaced_by_id", { length: 36 }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
 }, (table) => [
     index("refresh_tokens_user_id_idx").on(table.userId),
     index("refresh_tokens_family_id_idx").on(table.familyId),

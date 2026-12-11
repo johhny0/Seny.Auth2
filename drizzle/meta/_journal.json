@@ -1,19 +1,12 @@
 {
   "version": "7",
-  "dialect": "postgresql",
+  "dialect": "mysql",
   "entries": [
     {
       "idx": 0,
-      "version": "7",
-      "when": 1796693452972,
-      "tag": "0000_complex_deadpool",
-      "breakpoints": true
-    },
-    {
-      "idx": 1,
-      "version": "7",
-      "when": 1796695616519,
-      "tag": "0001_violet_stick",
+      "version": "5",
+      "when": 1796949256995,
+      "tag": "0000_public_killmonger",
       "breakpoints": true
     }
   ]

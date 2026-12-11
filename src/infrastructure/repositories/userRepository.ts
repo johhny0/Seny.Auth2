@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { UserRepository } from "../../domain/ports";
 import { NewUser, User } from "../../domain/user";
@@ -53,18 +54,22 @@ export class UserRepositoryImpl implements UserRepository {
     }
 
     async save(user: NewUser): Promise<User> {
-        const [row] = await this.db
-            .insert(users)
-            .values({
-                email: normalizeEmail(user.email),
-                passwordHash: user.passwordHash,
-            })
-            .returning();
-        return toUser(row);
+        // MySQL has no RETURNING, so assign the id and read the inserted row back.
+        const id = randomUUID();
+        await this.db.insert(users).values({
+            id,
+            email: normalizeEmail(user.email),
+            passwordHash: user.passwordHash,
+        });
+        const saved = await this.findById(id);
+        if (!saved) {
+            throw new Error(`User not found after insert: ${id}`);
+        }
+        return saved;
     }
 
     async update(user: User): Promise<User> {
-        const [row] = await this.db
+        await this.db
             .update(users)
             .set({
                 email: normalizeEmail(user.email),
@@ -75,11 +80,11 @@ export class UserRepositoryImpl implements UserRepository {
                 twoFactorSecret: user.twoFactorSecret,
                 updatedAt: new Date(),
             })
-            .where(eq(users.id, user.id))
-            .returning();
-        if (!row) {
+            .where(eq(users.id, user.id));
+        const updated = await this.findById(user.id);
+        if (!updated) {
             throw new Error(`User not found: ${user.id}`);
         }
-        return toUser(row);
+        return updated;
     }
 }
