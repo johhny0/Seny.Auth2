@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { PasswordHasher, PasswordResetSender, RefreshTokenRepository, TokenIssuer, UserRepository } from "../src/domain/ports";
+import type { PasswordHasher, PasswordResetSender, PasswordResetTokenIssuer, RefreshTokenRepository, UserRepository } from "../src/domain/ports";
 import type { NewUser, User } from "../src/domain/user";
-import { hashOpaqueToken } from "../src/infrastructure/security/opaqueToken";
-import { RequestPasswordReset } from "../src/services/requestPasswordReset";
-import { ResetPassword } from "../src/services/resetPassword";
+import { hashOpaqueToken, NodeOpaqueTokens } from "../src/infrastructure/security/opaqueToken";
+import { RequestPasswordReset, ResetPassword } from "../src/services/passwordReset";
 
 function makeUser(overrides: Partial<User> = {}): User {
     return {
@@ -34,7 +33,7 @@ class FakeUsers implements UserRepository {
     }
 }
 
-class FakeTokens implements TokenIssuer {
+class FakeTokens implements PasswordResetTokenIssuer {
     fail = false;
     signAccessToken(userId: string) { return `access-${userId}`; }
     verifyAccessToken(token: string) { return { userId: token.slice(7) }; }
@@ -59,14 +58,14 @@ function setup(existing = true) {
     const refreshTokens = {
         revokeAllForUser: async (userId: string) => { revoked.push(userId); },
     } as unknown as RefreshTokenRepository;
-    return { users, tokens, sender, sent, refreshTokens, revoked };
+    return { users, tokens, sender, sent, refreshTokens, revoked, opaqueTokens: new NodeOpaqueTokens() };
 }
 
 describe("password reset use cases", () => {
     it("stores a hashed reset token and sends it to an existing user", async () => {
-        const { users, tokens, sender, sent } = setup();
+        const { users, tokens, sender, sent, opaqueTokens } = setup();
 
-        await new RequestPasswordReset(users, tokens, sender, 60_000).execute("user@example.com");
+        await new RequestPasswordReset(users, tokens, sender, 60_000, opaqueTokens).execute("user@example.com");
 
         expect(sent).toEqual([{ email: "user@example.com", token: "reset-u-1" }]);
         expect(users.records[0].passwordResetTokenHash).toBe(hashOpaqueToken("reset-u-1"));
@@ -74,22 +73,22 @@ describe("password reset use cases", () => {
     });
 
     it("stays silent for an unknown user", async () => {
-        const { users, tokens, sender, sent } = setup(false);
+        const { users, tokens, sender, sent, opaqueTokens } = setup(false);
 
-        await expect(new RequestPasswordReset(users, tokens, sender, 60_000).execute("nobody@example.com"))
+        await expect(new RequestPasswordReset(users, tokens, sender, 60_000, opaqueTokens).execute("nobody@example.com"))
             .resolves.toBeUndefined();
         expect(sent).toHaveLength(0);
         expect(users.records).toHaveLength(0);
     });
 
     it("replaces the password hash, clears reset fields and revokes all sessions", async () => {
-        const { users, tokens, refreshTokens, revoked } = setup();
+        const { users, tokens, refreshTokens, revoked, opaqueTokens } = setup();
         users.records[0] = makeUser({
             passwordResetTokenHash: hashOpaqueToken("reset-u-1"),
             passwordResetExpiresAt: new Date(Date.now() + 60_000),
         });
 
-        await new ResetPassword(users, hasher, tokens, refreshTokens).execute({
+        await new ResetPassword(users, hasher, tokens, refreshTokens, opaqueTokens).execute({
             token: "reset-u-1",
             newPassword: "new-secret",
         });
@@ -101,8 +100,8 @@ describe("password reset use cases", () => {
     });
 
     it("rejects invalid, failed-verification, expired and mismatched tokens with the same error", async () => {
-        const { users, tokens, refreshTokens } = setup();
-        const useCase = new ResetPassword(users, hasher, tokens, refreshTokens);
+        const { users, tokens, refreshTokens, opaqueTokens } = setup();
+        const useCase = new ResetPassword(users, hasher, tokens, refreshTokens, opaqueTokens);
         const expectInvalid = async (token: string) => {
             await expect(useCase.execute({ token, newPassword: "new-secret" })).rejects.toMatchObject({
                 name: "HttpError",

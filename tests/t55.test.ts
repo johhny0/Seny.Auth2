@@ -2,11 +2,11 @@ import express from "express";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { AuthController } from "../src/api/controllers/authController";
+import { TwoFactorController } from "../src/api/controllers/twoFactorController";
 import { errorHandler } from "../src/api/middlewares/errorHandler";
 import { createAuthRouter } from "../src/api/routes/authRoutes";
 import type {
     NewRefreshToken,
-    RefreshAccessToken,
     RefreshTokenRepository,
     TotpProvider,
     UserRepository,
@@ -14,17 +14,12 @@ import type {
 import { NewUser, User } from "../src/domain/user";
 import { ttlToMs } from "../src/envConfig/ttl";
 import { BcryptPasswordHasher } from "../src/infrastructure/security/passwordHasher";
+import { NodeOpaqueTokens } from "../src/infrastructure/security/opaqueToken";
 import { AesGcmSecretCipher } from "../src/infrastructure/security/secretCipher";
 import { JwtTokenIssuer } from "../src/infrastructure/security/tokenIssuer";
-import { Enable2fa } from "../src/services/enable2fa";
-import { LoginUser } from "../src/services/loginUser";
-import { LoginWith2fa } from "../src/services/loginWith2fa";
-import { Logout } from "../src/services/logout";
-import { RegisterUser } from "../src/services/registerUser";
-import { RequestPasswordReset } from "../src/services/requestPasswordReset";
-import { ResetPassword } from "../src/services/resetPassword";
-import { Setup2fa } from "../src/services/setup2fa";
-import { TokenPairIssuer } from "../src/services/tokenPair";
+import { LoginUser, Logout, RefreshAccessToken, RegisterUser, TokenPairIssuer } from "../src/services/access";
+import { RequestPasswordReset, ResetPassword } from "../src/services/passwordReset";
+import { Enable2fa, LoginWith2fa, Setup2fa } from "../src/services/twoFactor";
 
 const totp: TotpProvider = {
     generateSecret: () => "secret-123",
@@ -81,7 +76,8 @@ function makeApp() {
     };
     const tokens = new JwtTokenIssuer("test-secret", "15m", "15m");
     const hasher = new BcryptPasswordHasher(4);
-    const pairs = new TokenPairIssuer(tokens, refreshTokens);
+    const opaqueTokens = new NodeOpaqueTokens();
+    const pairs = new TokenPairIssuer(tokens, refreshTokens, opaqueTokens);
     const cipher = new AesGcmSecretCipher("0".repeat(64));
     const stub = <T>() => ({ execute: async () => undefined }) as unknown as T;
 
@@ -92,6 +88,8 @@ function makeApp() {
         stub<Logout>(),
         stub<RequestPasswordReset>(),
         stub<ResetPassword>(),
+    );
+    const twoFactorController = new TwoFactorController(
         new Setup2fa(users, totp, cipher),
         new Enable2fa(users, totp, cipher),
         new LoginWith2fa(users, totp, cipher, tokens, pairs, ttlToMs("1h")),
@@ -99,7 +97,7 @@ function makeApp() {
 
     const app = express();
     app.use(express.json());
-    app.use("/auth", createAuthRouter(controller, tokens, users));
+    app.use("/auth", createAuthRouter(controller, twoFactorController, tokens, users));
     app.use(errorHandler);
     return { app, users, tokens, cipher, issued };
 }

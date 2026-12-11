@@ -39,14 +39,33 @@ export interface PasswordHasher {
     compare(plainPassword: string, passwordHash: string): Promise<boolean>;
 }
 
-export interface TokenIssuer {
+// Narrow ports: each use case depends only on the token operations it performs.
+export interface AccessTokenIssuer {
     signAccessToken(userId: string): string;
     verifyAccessToken(token: string): { userId: string };
+}
+
+export interface PasswordResetTokenIssuer {
     signPasswordResetToken(userId: string): string;
     verifyPasswordResetToken(token: string): { userId: string };
+}
+
+export interface MfaTokenIssuer {
     signMfaToken(userId: string): string;
     verifyMfaToken(token: string): { userId: string };
 }
+
+export interface TokenIssuer extends AccessTokenIssuer, PasswordResetTokenIssuer, MfaTokenIssuer { }
+
+export interface OpaqueTokenHasher {
+    hash(token: string): string;
+}
+
+export interface OpaqueTokenGenerator {
+    generate(): string;
+}
+
+export interface OpaqueTokens extends OpaqueTokenHasher, OpaqueTokenGenerator { }
 
 export interface PasswordResetSender {
     send(email: string, token: string): Promise<void>;

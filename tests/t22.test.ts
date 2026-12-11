@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { NewRefreshToken, RefreshToken, RefreshTokenRepository, UserRepository } from "../src/domain/ports";
 import { User } from "../src/domain/user";
-import { hashOpaqueToken } from "../src/infrastructure/security/opaqueToken";
+import { hashOpaqueToken, NodeOpaqueTokens } from "../src/infrastructure/security/opaqueToken";
 import { JwtTokenIssuer } from "../src/infrastructure/security/tokenIssuer";
-import { Logout } from "../src/services/logout";
-import { RefreshAccessToken } from "../src/services/refreshAccessToken";
-import { TokenPairIssuer } from "../src/services/tokenPair";
+import { Logout, RefreshAccessToken, TokenPairIssuer } from "../src/services/access";
 
 class InMemoryRefreshTokens implements RefreshTokenRepository {
     readonly records: RefreshToken[] = [];
@@ -67,15 +65,17 @@ function setup() {
     const users = {
         findById: async (id: string) => (id === "user-1" ? user : null),
     } as unknown as UserRepository;
+    const opaqueTokens = new NodeOpaqueTokens();
     const tokenPairs = new TokenPairIssuer(
         new JwtTokenIssuer("test-secret", "15m", "15m"),
         refreshTokens,
+        opaqueTokens,
     );
 
     return {
         refreshTokens,
-        refresh: new RefreshAccessToken(refreshTokens, users, tokenPairs, 60_000),
-        logout: new Logout(refreshTokens),
+        refresh: new RefreshAccessToken(refreshTokens, users, tokenPairs, 60_000, opaqueTokens),
+        logout: new Logout(refreshTokens, opaqueTokens),
     };
 }
 

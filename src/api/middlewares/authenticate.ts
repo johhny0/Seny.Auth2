@@ -1,16 +1,12 @@
 import { NextFunction, Request, Response } from "express";
-import { TokenIssuer, UserRepository } from "../../domain/ports";
-import { HttpError } from "../httpError";
+import { AccessTokenIssuer, UserRepository } from "../../domain/ports";
+import { unauthorizedError } from "../httpError";
 
-function unauthorized(): HttpError {
-    return new HttpError(401, "UNAUTHORIZED", "Invalid or expired access token");
-}
-
-export function authenticate(tokens: TokenIssuer, users: UserRepository) {
+export function authenticate(tokens: AccessTokenIssuer, users: UserRepository) {
     return async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
         const header = req.headers.authorization;
         if (!header?.startsWith("Bearer ")) {
-            next(unauthorized());
+            next(unauthorizedError());
             return;
         }
 
@@ -18,13 +14,13 @@ export function authenticate(tokens: TokenIssuer, users: UserRepository) {
             const { userId } = tokens.verifyAccessToken(header.slice("Bearer ".length));
             const user = await users.findById(userId);
             if (!user) {
-                next(unauthorized());
+                next(unauthorizedError());
                 return;
             }
             req.user = { id: user.id, email: user.email };
             next();
         } catch {
-            next(unauthorized());
+            next(unauthorizedError());
         }
     };
 }

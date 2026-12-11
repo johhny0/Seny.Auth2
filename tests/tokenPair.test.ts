@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { ttlToMs } from "../src/envConfig/ttl";
-import { NewRefreshToken, RefreshToken, RefreshTokenRepository, TokenIssuer } from "../src/domain/ports";
-import { hashOpaqueToken } from "../src/infrastructure/security/opaqueToken";
-import { TokenPairIssuer } from "../src/services/tokenPair";
+import { AccessTokenIssuer, NewRefreshToken, RefreshToken, RefreshTokenRepository } from "../src/domain/ports";
+import { hashOpaqueToken, NodeOpaqueTokens } from "../src/infrastructure/security/opaqueToken";
+import { TokenPairIssuer } from "../src/services/access";
 
 class FakeRefreshTokens implements RefreshTokenRepository {
     readonly records: NewRefreshToken[] = [];
@@ -29,12 +29,12 @@ const tokens = {
     verifyAccessToken: () => ({ userId: "user-1" }),
     signPasswordResetToken: () => "reset",
     verifyPasswordResetToken: () => ({ userId: "user-1" }),
-} as TokenIssuer;
+} as AccessTokenIssuer;
 
 describe("token pair issuer", () => {
     it("stores only a hash and returns the new record id", async () => {
         const repo = new FakeRefreshTokens();
-        const pair = await new TokenPairIssuer(tokens, repo).issue("user-1", new Date(Date.now() + 1000));
+        const pair = await new TokenPairIssuer(tokens, repo, new NodeOpaqueTokens()).issue("user-1", new Date(Date.now() + 1000));
 
         expect(pair.accessToken).toBe("access");
         expect(pair.refreshTokenId).toBe("id-1");
@@ -44,7 +44,7 @@ describe("token pair issuer", () => {
 
     it("reuses the provided family on rotation", async () => {
         const repo = new FakeRefreshTokens();
-        const issuer = new TokenPairIssuer(tokens, repo);
+        const issuer = new TokenPairIssuer(tokens, repo, new NodeOpaqueTokens());
         await issuer.issue("user-1", new Date(), "family-1");
         await issuer.issue("user-1", new Date(), "family-1");
 

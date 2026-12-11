@@ -2,9 +2,7 @@ import { describe, expect, it } from "vitest";
 import { HttpError } from "../src/api/httpError";
 import { PasswordHasher, UserRepository } from "../src/domain/ports";
 import { NewUser, User } from "../src/domain/user";
-import { LoginUser } from "../src/services/loginUser";
-import { RegisterUser } from "../src/services/registerUser";
-import { TokenPairIssuer } from "../src/services/tokenPair";
+import { LoginUser, RegisterUser, TokenPairIssuer } from "../src/services/access";
 
 class FakeUsers implements UserRepository {
     readonly saved = new Map<string, User>();
@@ -48,6 +46,11 @@ class FakeUsers implements UserRepository {
 const hasher: PasswordHasher = {
     hash: async (plain) => `hash:${plain}`,
     compare: async (plain, hash) => hash === `hash:${plain}`,
+};
+
+const mfaTokens = {
+    signMfaToken: () => "mfa-token",
+    verifyMfaToken: () => ({ userId: "user-1" }),
 };
 
 function errorShape(promise: Promise<unknown>): Promise<unknown> {
@@ -103,7 +106,7 @@ describe("loginUser", () => {
         let issued: { userId: string; expiresAt: Date } | undefined;
         const login = new LoginUser(users, hasher, makePairs((userId, expiresAt) => {
             issued = { userId, expiresAt };
-        }), 60_000);
+        }), 60_000, mfaTokens);
 
         const before = Date.now();
         const result = await login.execute({ email: "a@example.com", password: "secret" });
@@ -118,7 +121,7 @@ describe("loginUser", () => {
     it("rejects a wrong password and an unknown email with the same 401", async () => {
         const users = new FakeUsers();
         await users.save({ email: "a@example.com", passwordHash: "hash:secret" });
-        const login = new LoginUser(users, hasher, makePairs(), 60_000);
+        const login = new LoginUser(users, hasher, makePairs(), 60_000, mfaTokens);
         const expected = { status: 401, code: "INVALID_CREDENTIALS", message: "Invalid email or password" };
 
         await expect(errorShape(login.execute({ email: "a@example.com", password: "wrong" }))).resolves.toEqual(expected);

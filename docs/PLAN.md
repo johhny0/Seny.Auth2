@@ -40,30 +40,24 @@ src/
     user.ts
     ports.ts         UserRepository, RefreshTokenRepository, PasswordHasher,
                      TokenIssuer, PasswordResetSender
-                     (+ SecretCipher, TotpProvider in Phase 5)
-  services/          use cases (depend only on ports)
-    registerUser.ts
-    loginUser.ts
-    refreshAccessToken.ts
-    logout.ts
-    requestPasswordReset.ts
-    resetPassword.ts
-    setup2fa.ts       Phase 5
-    enable2fa.ts      Phase 5
-    loginWith2fa.ts   Phase 5
+                     SecretCipher, TotpProvider, narrow token and opaque-token ports
+  services/          use cases grouped by domain (depend only on ports)
+    access.ts         registration, login, refresh, logout, token pair issuance
+    passwordReset.ts  request + confirm reset
+    twoFactor.ts      setup, enable, login challenge exchange
   infrastructure/
     db/client.ts
     db/schema.ts
     repositories/userRepository.ts
     repositories/refreshTokenRepository.ts
     security/passwordHasher.ts      bcryptjs
-    security/tokenIssuer.ts         jsonwebtoken (access + reset signing)
-    security/opaqueToken.ts         random token + SHA-256 hashing
+    security/tokenIssuer.ts         jsonwebtoken (access + reset + MFA signing)
+    security/opaqueToken.ts         NodeOpaqueTokens adapter (random + SHA-256)
     security/passwordResetSender.ts dev logging adapter  [ponytail: replace with email in prod]
     security/secretCipher.ts        Phase 5
     security/totpProvider.ts        Phase 5
   api/
-    controllers/authController.ts
+    controllers/authController.ts, twoFactorController.ts, routeHandler.ts
     middlewares/authenticate.ts
     middlewares/errorHandler.ts
     routes.ts

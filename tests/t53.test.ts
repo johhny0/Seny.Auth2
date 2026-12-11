@@ -2,13 +2,11 @@ import { describe, expect, it } from "vitest";
 import { NewRefreshToken, RefreshToken, RefreshTokenRepository, TotpProvider, UserRepository } from "../src/domain/ports";
 import { NewUser, User } from "../src/domain/user";
 import { BcryptPasswordHasher } from "../src/infrastructure/security/passwordHasher";
+import { NodeOpaqueTokens } from "../src/infrastructure/security/opaqueToken";
 import { AesGcmSecretCipher } from "../src/infrastructure/security/secretCipher";
 import { JwtTokenIssuer } from "../src/infrastructure/security/tokenIssuer";
-import { Enable2fa } from "../src/services/enable2fa";
-import { LoginUser } from "../src/services/loginUser";
-import { LoginWith2fa } from "../src/services/loginWith2fa";
-import { Setup2fa } from "../src/services/setup2fa";
-import { TokenPairIssuer } from "../src/services/tokenPair";
+import { LoginUser, TokenPairIssuer } from "../src/services/access";
+import { Enable2fa, LoginWith2fa, Setup2fa } from "../src/services/twoFactor";
 
 const totp: TotpProvider = {
     generateSecret: () => "secret-123",
@@ -59,7 +57,7 @@ function makeSut(user: User) {
     const refreshTokens = new RefreshTokens();
     const cipher = new AesGcmSecretCipher("0".repeat(64));
     const tokens = new JwtTokenIssuer("test-secret", "15m", "15m");
-    const pairs = new TokenPairIssuer(tokens, refreshTokens);
+    const pairs = new TokenPairIssuer(tokens, refreshTokens, new NodeOpaqueTokens());
     const hasher = {
         hash: async (plain: string) => `hashed:${plain}`,
         compare: async (plain: string, hash: string) => hash === `hashed:${plain}`,

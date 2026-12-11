@@ -3,6 +3,7 @@ import express, { type Express } from "express";
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { AuthController } from "../src/api/controllers/authController";
+import { TwoFactorController } from "../src/api/controllers/twoFactorController";
 import { errorHandler } from "../src/api/middlewares/errorHandler";
 import { createAuthRouter } from "../src/api/routes/authRoutes";
 import type {
@@ -15,14 +16,11 @@ import type {
 import type { NewUser, User } from "../src/domain/user";
 import { ttlToMs } from "../src/envConfig/ttl";
 import { BcryptPasswordHasher } from "../src/infrastructure/security/passwordHasher";
+import { NodeOpaqueTokens } from "../src/infrastructure/security/opaqueToken";
 import { JwtTokenIssuer } from "../src/infrastructure/security/tokenIssuer";
-import { LoginUser } from "../src/services/loginUser";
-import { Logout } from "../src/services/logout";
-import { RefreshAccessToken } from "../src/services/refreshAccessToken";
-import { RegisterUser } from "../src/services/registerUser";
-import { RequestPasswordReset } from "../src/services/requestPasswordReset";
-import { ResetPassword } from "../src/services/resetPassword";
-import { TokenPairIssuer } from "../src/services/tokenPair";
+import { LoginUser, Logout, RefreshAccessToken, RegisterUser, TokenPairIssuer } from "../src/services/access";
+import { RequestPasswordReset, ResetPassword } from "../src/services/passwordReset";
+import type { Enable2fa, LoginWith2fa, Setup2fa } from "../src/services/twoFactor";
 
 class InMemoryUsers implements UserRepository {
     readonly records = new Map<string, User>();
@@ -109,7 +107,8 @@ function makeApp() {
     const refreshTokens = new InMemoryRefreshTokens();
     const tokens = new JwtTokenIssuer("test-secret", "15m", "15m");
     const hasher = new BcryptPasswordHasher(4); // low cost keeps repeated runs fast
-    const pairs = new TokenPairIssuer(tokens, refreshTokens);
+    const opaqueTokens = new NodeOpaqueTokens();
+    const pairs = new TokenPairIssuer(tokens, refreshTokens, opaqueTokens);
     const sent: Array<{ email: string; token: string }> = [];
     const sender: PasswordResetSender = {
         send: async (email, token) => { sent.push({ email, token }); },
@@ -117,16 +116,22 @@ function makeApp() {
 
     const controller = new AuthController(
         new RegisterUser(users, hasher),
-        new LoginUser(users, hasher, pairs, ttlToMs("1h")),
-        new RefreshAccessToken(refreshTokens, users, pairs, ttlToMs("1h")),
-        new Logout(refreshTokens),
-        new RequestPasswordReset(users, tokens, sender, ttlToMs("15m")),
-        new ResetPassword(users, hasher, tokens, refreshTokens),
+        new LoginUser(users, hasher, pairs, ttlToMs("1h"), tokens),
+        new RefreshAccessToken(refreshTokens, users, pairs, ttlToMs("1h"), opaqueTokens),
+        new Logout(refreshTokens, opaqueTokens),
+        new RequestPasswordReset(users, tokens, sender, ttlToMs("15m"), opaqueTokens),
+        new ResetPassword(users, hasher, tokens, refreshTokens, opaqueTokens),
+    );
+    const stub = <T>() => ({ execute: async () => undefined }) as unknown as T;
+    const twoFactorController = new TwoFactorController(
+        stub<Setup2fa>(),
+        stub<Enable2fa>(),
+        stub<LoginWith2fa>(),
     );
 
     const app = express();
     app.use(express.json());
-    app.use("/auth", createAuthRouter(controller, tokens, users));
+    app.use("/auth", createAuthRouter(controller, twoFactorController, tokens, users));
     app.use(errorHandler);
     return { app, refreshTokens, sent };
 }

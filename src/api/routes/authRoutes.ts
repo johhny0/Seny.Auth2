@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { TokenIssuer, UserRepository } from "../../domain/ports";
+import { AccessTokenIssuer, UserRepository } from "../../domain/ports";
 import {
     enable2faValidation,
     loginValidation,
@@ -12,13 +12,15 @@ import {
     validate,
 } from "../../validations/authValidation";
 import { AuthController } from "../controllers/authController";
+import { TwoFactorController } from "../controllers/twoFactorController";
 import { authenticate } from "../middlewares/authenticate";
 import { authRateLimiter } from "../middlewares/rateLimit";
 
 // Mounted under /auth by the composition root.
 export function createAuthRouter(
     controller: AuthController,
-    tokens: TokenIssuer,
+    twoFactorController: TwoFactorController,
+    tokens: AccessTokenIssuer,
     users: UserRepository,
 ): Router {
     const router = Router();
@@ -30,9 +32,9 @@ export function createAuthRouter(
     router.post("/password-reset/request", authRateLimiter, passwordResetRequestValidation, validate, controller.requestPasswordReset);
     router.post("/password-reset/confirm", authRateLimiter, passwordResetConfirmValidation, validate, controller.resetPasswordConfirm);
     router.get("/me", authenticate(tokens, users), controller.me);
-    router.post("/2fa/setup", authRateLimiter, authenticate(tokens, users), controller.setup2fa);
-    router.post("/2fa/enable", authRateLimiter, authenticate(tokens, users), enable2faValidation, validate, controller.enable2fa);
-    router.post("/2fa/login", authRateLimiter, loginWith2faValidation, validate, controller.loginWith2fa);
+    router.post("/2fa/setup", authRateLimiter, authenticate(tokens, users), twoFactorController.setup2fa);
+    router.post("/2fa/enable", authRateLimiter, authenticate(tokens, users), enable2faValidation, validate, twoFactorController.enable2fa);
+    router.post("/2fa/login", authRateLimiter, loginWith2faValidation, validate, twoFactorController.loginWith2fa);
 
     return router;
 }
